@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شفاطة · لوحة التحكم</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #22c55e;
+    --orange: #f97316;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", Tahoma, system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 16px;
+    line-height: 1.5;
+  }
+  h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 20px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 16px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .card h2 {
+    font-size: 0.95rem;
+    color: var(--accent);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .stat {
+    background: #0f172a;
+    border-radius: 10px;
+    padding: 10px;
+    text-align: center;
+  }
+  .stat b { display: block; font-size: 1.4rem; color: #fbbf24; }
+  .stat span { font-size: 0.75rem; color: var(--muted); }
+  label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%;
+    background: #0f172a;
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 0.9rem;
+    margin-bottom: 10px;
+  }
+  textarea { min-height: 70px; resize: vertical; }
+  button {
+    background: var(--accent);
+    color: #0f172a;
+    border: none;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: opacity .15s;
+  }
+  button:hover { opacity: .9; }
+  button.secondary { background: #475569; color: #fff; }
+  button.danger { background: var(--red); color: #fff; }
+  button.green { background: var(--green); color: #fff; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .log {
+    max-height: 260px;
+    overflow-y: auto;
+    font-size: 0.8rem;
+    background: #0f172a;
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .log div {
+    padding: 4px 0;
+    border-bottom: 1px solid #1e293b;
+  }
+  .log .evt { color: var(--accent); font-weight: 600; }
+  .log .user { color: #a78bfa; }
+  .log .reply { color: var(--green); }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #0f172a;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    animation: pulse 1.5s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .4; }
+  }
+  .form-btns button { min-width: 70px; }
+  .small { font-size: 0.75rem; color: var(--muted); }
+  a { color: var(--accent); }
+  .meter { margin-bottom: 8px; font-size: .8rem; }
+  .meter .bar { height: 8px; background: #0f172a; border-radius: 99px; overflow: hidden; margin-top: 3px; }
+  .meter .bar i { display: block; height: 100%; background: var(--accent); transition: width .6s; }
+  .emo-btns button { font-size: 1.25rem; padding: 6px 10px; min-width: 0; }
+  .chip { display: inline-block; padding: 3px 12px; border-radius: 999px; background: #0f172a; font-size: .9rem; }
+  .toggle { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: .85rem; color: var(--text); }
+  .toggle input { width: auto; margin: 0; }
+</style>
+</head>
+<body>
+  <div style="max-width:1200px;margin:0 auto 16px">
+    <h1>🎛️ لوحة تحكم شفاطة</h1>
+    <p class="sub">
+      <span class="status"><span class="dot"></span> متصل</span>
+      &nbsp;·&nbsp;
+      <a href="/" target="_blank">فتح الـ Overlay</a>
+      &nbsp;·&nbsp;
+      <span id="uptime">—</span>
+    </p>
+  </div>
+
+  <div class="grid">
+    <!-- Stats -->
+    <div class="card">
+      <h2>📊 إحصائيات الجلسة</h2>
+      <div class="stats" id="stats">
+        <div class="stat"><b id="s-replies">0</b><span>ردود</span></div>
+        <div class="stat"><b id="s-gifts">0</b><span>هدايا</span></div>
+        <div class="stat"><b id="s-joins">0</b><span>انضمام</span></div>
+        <div class="stat"><b id="s-follows">0</b><span>فولو</span></div>
+        <div class="stat"><b id="s-likes">0</b><span>لايكات</span></div>
+        <div class="stat"><b id="s-queue">0</b><span>في الطابور</span></div>
+      </div>
+    </div>
+
+    <!-- Mood -->
+    <div class="card">
+      <h2>💗 مشاعر شفاطة <span class="chip" id="mood-chip">—</span></h2>
+      <div id="meters"></div>
+      <div class="row">
+        <button class="secondary" onclick="post('/api/sleep')">😴 نيّمه</button>
+        <button class="secondary" onclick="post('/api/wake')">⏰ صحّيه</button>
+      </div>
+      <p class="small" style="margin-top:8px">المزاج بيتغير لوحده: الهدايا بتفرّحه، الرخامة بتضايقه، والسكوت بيزهّقه لحد ما ينام.</p>
+    </div>
+
+    <!-- Force emotion -->
+    <div class="card">
+      <h2>😶 اضبط شعوره لـ 8 ثواني</h2>
+      <div class="row emo-btns" id="emo-btns"></div>
+    </div>
+
+    <!-- Ears -->
+    <div class="card">
+      <h2>🎙️ السمع والصوت</h2>
+      <p class="small" style="margin-bottom:8px"><a href="/ears" target="_blank">افتح صفحة المايك</a> في Chrome عشان يسمعك.</p>
+      <label>وضع السمع</label>
+      <select id="set-hear" onchange="setting('hear_mode', this.value)">
+        <option value="wake">لما تناديه</option><option value="always">على كل كلام</option><option value="off">مقفول</option>
+      </select>
+      <label class="toggle"><input type="checkbox" id="set-voice" onchange="setting('voice_on', this.checked)"> الصوت شغال</label>
+      <label class="toggle"><input type="checkbox" id="set-expr" onchange="setting('expressive_voice', this.checked)"> نبرة بتتغير مع الشعور والشكل</label>
+      <label class="toggle"><input type="checkbox" id="set-idle" onchange="setting('auto_idle', this.checked)"> يفتح مواضيع لوحده لما اللايف يهدى</label>
+      <label class="toggle"><input type="checkbox" id="set-sleep" onchange="setting('allow_sleep', this.checked)"> ينام لو السكوت طول</label>
+      <label class="toggle"><input type="checkbox" id="set-echo" onchange="setting('echo_guard', this.checked)"> منع الصدى</label>
+      <label>سرعة الصوت: <span id="rate-v"></span></label>
+      <input type="range" id="set-rate" min="-30" max="30" step="2" oninput="rateChange()">
+      <label>حدة الصوت: <span id="pitch-v"></span></label>
+      <input type="range" id="set-pitch" min="-30" max="30" step="2" oninput="pitchChange()">
+      <p class="small">آخر كلام سمعه: <b id="heard-last">—</b></p>
+      <p class="small">كلام سمعه ومردش عليه: <span id="overheard">—</span></p>
+    </div>
+
+    <!-- Bonds -->
+    <div class="card">
+      <h2>🤝 أقرب ناس ليه</h2>
+      <div class="log" id="bonds"></div>
+    </div>
+
+    <!-- Force Form -->
+    <div class="card">
+      <h2>🎭 تغيير الشكل فوراً</h2>
+      <div class="row form-btns">
+        <button onclick="forceForm('normal')">🧑 عادي</button>
+        <button onclick="forceForm('pizza')">🍕 بيتزا</button>
+        <button onclick="forceForm('cat')">🐱 قطة</button>
+        <button onclick="forceForm('robot')">🤖 روبوت</button>
+        <button onclick="forceForm('balloon')">🎈 بالون</button>
+        <button onclick="forceForm('teapot')">🫖 براد</button>
+      </div>
+      <p class="small" style="margin-top:10px">الشكل هيتغير فوراً على الشاشة بدون رد.</p>
+    </div>
+
+    <!-- Send Event -->
+    <div class="card">
+      <h2>💬 إرسال حدث تجريبي</h2>
+      <label>النوع</label>
+      <select id="evt-type">
+        <option value="Chat">Chat</option>
+        <option value="Join">Join</option>
+        <option value="Gift">Gift</option>
+        <option value="Follow">Follow</option>
+        <option value="Like">Like</option>
+        <option value="Idle">Idle</option>
+        <option value="Guest">Guest</option>
+        <option value="Share">Share</option>
+        <option value="Heard">Heard (كلام المضيف)</option>
+      </select>
+      <label>اليوزرنيم</label>
+      <input id="evt-user" placeholder="username" value="test_user">
+      <label>النص / الهدية</label>
+      <input id="evt-text" placeholder="الكلام أو Rose x3">
+      <div class="row">
+        <button class="green" onclick="sendEvent()">إرسال</button>
+        <button class="secondary" onclick="sendIdle()">Idle الآن</button>
+      </div>
+    </div>
+
+    <!-- Quick Speak -->
+    <div class="card">
+      <h2>🗣️ قول حاجة دلوقتي</h2>
+      <label>الكلام</label>
+      <textarea id="speak-text" placeholder="اكتب اللي عايز شفاطة يقوله..."></textarea>
+      <label>الشكل</label>
+      <select id="speak-form">
+        <option value="normal">normal</option>
+        <option value="pizza">pizza</option>
+        <option value="cat">cat</option>
+        <option value="robot">robot</option>
+        <option value="balloon">balloon</option>
+        <option value="teapot">teapot</option>
+      </select>
+      <label>الحركة</label>
+      <select id="speak-act">
+        <option value="idle">idle</option>
+        <option value="laugh">laugh</option>
+        <option value="think">think</option>
+        <option value="point">point</option>
+        <option value="clap">clap</option>
+        <option value="dance">dance</option>
+        <option value="facepalm">facepalm</option>
+        <option value="drink">drink</option>
+        <option value="wave">wave</option><option value="shrug">shrug</option><option value="cover">cover</option><option value="yawn">yawn</option><option value="cheer">cheer</option><option value="listen">listen</option>
+      </select>
+      <button class="green" onclick="forceSpeak()">قولها دلوقتي</button>
+    </div>
+
+    <!-- Live Log -->
+    <div class="card" style="grid-column: 1 / -1">
+      <h2>📜 آخر الأحداث</h2>
+      <div class="log" id="log"></div>
+    </div>
+
+    <!-- Top Users -->
+    <div class="card">
+      <h2>🏆 أنشط الناس</h2>
+      <div class="log" id="top-users"></div>
+    </div>
+
+    <!-- Memory -->
+    <div class="card">
+      <h2>🧠 ذاكرة سريعة</h2>
+      <div class="log" id="memory-preview"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="secondary" onclick="refreshAll()">تحديث</button>
+        <button class="danger" onclick="if(confirm('متأكد؟')) fetch('/api/forget_all',{method:'POST'})">مسح ذاكرة الجلسة</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const post = (path, data = {}) => fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)}).then(r => r.json());
+const setting = (k, v) => post('/api/settings', {[k]: v});
+const EMOS = {neutral:'😐',happy:'😄',excited:'🤩',laughing:'😂',love:'😍',shy:'😳',surprised:'😲',smug:'😏',thinking:'🤔',annoyed:'😤',sad:'😢',sleepy:'😴',bored:'🥱'};
+const MET = [['joy','فرحة'],['energy','طاقة'],['annoyed','ضيق'],['shy','كسوف'],['sad','حزن'],['bored','زهق']];
+document.getElementById('emo-btns').innerHTML = Object.entries(EMOS).map(([k,e]) => `<button class="secondary" title="${k}" onclick="post('/api/force_emotion',{emotion:'${k}',seconds:8})">${e}</button>`).join('');
+let userEditing = 0;
+function rateChange() { userEditing = Date.now(); const v = document.getElementById('set-rate').value; document.getElementById('rate-v').textContent = v + '%'; setting('voice_rate', (v >= 0 ? '+' : '') + v + '%'); }
+function pitchChange() { userEditing = Date.now(); const v = document.getElementById('set-pitch').value; document.getElementById('pitch-v').textContent = v + 'Hz'; setting('voice_pitch', (v >= 0 ? '+' : '') + v + 'Hz'); }
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  return r.json();
+}
+
+function forceForm(form) {
+  fetch('/api/force_form', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({form})
+  });
+}
+
+function sendEvent() {
+  const type = document.getElementById('evt-type').value;
+  const user = document.getElementById('evt-user').value || 'test';
+  const text = document.getElementById('evt-text').value || '';
+  fetch('/api/push', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({event: type, user, text})
+  });
+}
+
+function sendIdle() {
+  fetch('/api/push', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({event: 'Idle', user: '', text: ''})
+  });
+}
+
+function forceSpeak() {
+  const speech = document.getElementById('speak-text').value;
+  if (!speech.trim()) return alert('اكتب كلام');
+  fetch('/api/speak', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      speech,
+      form: document.getElementById('speak-form').value,
+      act: document.getElementById('speak-act').value,
+      lang: 'ar-EG'
+    })
+  });
+}
+
+async function refreshAll() {
+  try {
+    const s = await api('/api/status');
+    document.getElementById('s-replies').textContent = s.stats.replies || 0;
+    document.getElementById('s-gifts').textContent = s.stats.gifts || 0;
+    document.getElementById('s-joins').textContent = s.stats.joins || 0;
+    document.getElementById('s-follows').textContent = s.stats.follows || 0;
+    document.getElementById('s-likes').textContent = s.stats.likes || 0;
+    document.getElementById('s-queue').textContent = s.queue || 0;
+    document.getElementById('uptime').textContent = 'بدأ: ' + (s.stats.started || '—');
+
+    const log = document.getElementById('log');
+    log.innerHTML = (s.recent || []).slice().reverse().map(row => {
+      const [e, u, t] = row;
+      const cls = e === 'Reply' ? 'reply' : 'evt';
+      return `<div><span class="${cls}">${esc(e)}</span> <span class="user">@${esc(u)}</span> ${esc(t)}</div>`;
+    }).join('') || '<div class="small">مفيش أحداث لسه</div>';
+
+    const top = document.getElementById('top-users');
+    top.innerHTML = (s.top_users || []).map(u =>
+      `<div><span class="user">@${esc(u.user)}</span> — ${u.count} تفاعل ${u.notes.length ? '· ' + esc(u.notes[0]) : ''}</div>`
+    ).join('') || '<div class="small">لسه فاضي</div>';
+
+    const mem = document.getElementById('memory-preview');
+    mem.innerHTML = (s.lives || []).slice(-3).reverse().map(l =>
+      `<div><b>${esc(l.date)}</b> · ${l.stories.length} حكاية</div>`
+    ).join('') || '<div class="small">مفيش لايفات محفوظة</div>';
+
+    const m = s.mood || {};
+    document.getElementById('mood-chip').textContent = (EMOS[m.emotion] || '') + ' ' + (m.asleep ? 'نايم' : (m.emotion || '—'));
+    document.getElementById('meters').innerHTML = MET.map(([k, label]) => {
+      const raw = m[k] ?? 0, pct = Math.round(Math.max(0, Math.min(1, k === 'joy' ? (raw + 1) / 2 : raw)) * 100);
+      return `<div class="meter">${label}<div class="bar"><i style="width:${pct}%"></i></div></div>`;
+    }).join('');
+    document.getElementById('bonds').innerHTML = (s.bonds || []).map(b =>
+      `<div><span class="user">@${esc(b.user)}</span> — قرب ${esc(b.aff)} · ${esc(b.visits)} زيارة</div>`).join('') || '<div class="small">لسه مفيش</div>';
+
+    const st = s.settings || {};
+    if (Date.now() - userEditing > 3000) {
+      document.getElementById('set-hear').value = st.hear_mode;
+      for (const [id, k] of [['set-voice','voice_on'],['set-expr','expressive_voice'],['set-idle','auto_idle'],['set-sleep','allow_sleep'],['set-echo','echo_guard']])
+        document.getElementById(id).checked = !!st[k];
+      const r = parseInt(st.voice_rate), p = parseInt(st.voice_pitch);
+      document.getElementById('set-rate').value = r; document.getElementById('rate-v').textContent = st.voice_rate;
+      document.getElementById('set-pitch').value = p; document.getElementById('pitch-v').textContent = st.voice_pitch;
+    }
+    document.getElementById('heard-last').textContent = (s.state && s.state.heard) || '—';
+    document.getElementById('overheard').textContent = (s.overheard || []).join(' / ') || '—';
+    document.querySelector('.status').lastChild.textContent = s.overlay_online ? ' الأوفرلاي شغال' : ' الأوفرلاي مش مفتوح';
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+refreshAll();
+setInterval(refreshAll, 2500);
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "tiktok_username": "@your_username",
+  "base_url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+  "model": "gemini-2.0-flash",
+  "api_key": "",
+  "host": "127.0.0.1",
+  "port": 8765,
+  "idle_seconds": 42,
+  "voice_rate": "+8%",
+  "voice_pitch": "+0Hz",
+  "expressive_voice": true,
+  "reconnect_delay": 7,
+  "hear_mode": "wake",
+  "wake_words": ["شفاطة", "شفاطه", "shafata"],
+  "host_name": "المضيف",
+  "echo_guard": true,
+  "allow_sleep": true,
+  "sleep_after": 240,
+  "room_time": "auto"
+}

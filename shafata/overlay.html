@@ -1,0 +1,991 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شفاطة · AI Live Character</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #stage {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(100vw, 56.25vh); height: min(100vh, 177.78vw);
+    overflow: hidden; background: #0b1020; --s: 1;
+    font-family: "Segoe UI", Tahoma, "Noto Sans Arabic", Arial, sans-serif;
+  }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .t { transform-box: fill-box; transform-origin: center; }
+
+  /* ---------- HUD ---------- */
+  #label, #moodchip, #ear {
+    position: absolute; z-index: 20; color: #fff; background: rgba(0,0,0,.62);
+    border: 1px solid rgba(255,255,255,.16); border-radius: 999px; backdrop-filter: blur(6px);
+    font-size: calc(var(--s) * 26px); padding: calc(var(--s) * 6px) calc(var(--s) * 22px);
+    top: calc(var(--s) * 205px);
+  }
+  #label { right: calc(var(--s) * 40px); }
+  #label span { color: #7dd3fc; font-weight: 700; }
+  #moodchip { left: calc(var(--s) * 40px); transition: opacity .3s; }
+  #ear { left: calc(var(--s) * 40px); top: calc(var(--s) * 262px); opacity: 0; transition: opacity .2s; }
+  #ear.on { opacity: 1; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+
+  /* ---------- كارت الكومنت ---------- */
+  #comment {
+    position: absolute; z-index: 18; left: 6%; right: 14%; top: calc(var(--s) * 300px);
+    display: flex; align-items: center; gap: calc(var(--s) * 18px);
+    background: rgba(255,255,255,.95); color: #111; border-radius: calc(var(--s) * 28px);
+    padding: calc(var(--s) * 16px) calc(var(--s) * 24px);
+    box-shadow: 0 calc(var(--s) * 10px) calc(var(--s) * 30px) rgba(0,0,0,.35);
+    opacity: 0; transform: translateY(calc(var(--s) * -30px)) scale(.96);
+    transition: opacity .25s, transform .25s; pointer-events: none;
+  }
+  #comment.show { opacity: 1; transform: none; }
+  #comment .av {
+    flex: none; width: calc(var(--s) * 70px); height: calc(var(--s) * 70px); border-radius: 50%;
+    display: grid; place-items: center; color: #fff; font-weight: 800; font-size: calc(var(--s) * 34px);
+    background: linear-gradient(135deg, #7c5cff, #38bdf8);
+  }
+  #comment .who { font-size: calc(var(--s) * 26px); color: #64748b; font-weight: 700; direction: ltr; text-align: right; }
+  #comment .msg { font-size: calc(var(--s) * 38px); font-weight: 600; line-height: 1.3; word-break: break-word; }
+  #comment.gift { background: linear-gradient(135deg, #fde68a, #fbbf24); animation: giftpulse .7s ease 2; }
+  #comment.event { background: rgba(30,27,75,.92); color: #fff; }
+  #comment.event .who { color: #c4b5fd; }
+  @keyframes giftpulse { 50% { transform: scale(1.05); } }
+
+  /* ---------- فقاعة الكلام ---------- */
+  #bubble {
+    position: absolute; z-index: 15; left: 6%; right: 14%; top: calc(var(--s) * 1395px);
+    background: #fff; color: #111; border-radius: calc(var(--s) * 36px);
+    padding: calc(var(--s) * 28px) calc(var(--s) * 38px); text-align: center;
+    font-size: calc(var(--s) * 46px); font-weight: 600; line-height: 1.38;
+    box-shadow: 0 calc(var(--s) * 14px) calc(var(--s) * 40px) rgba(0,0,0,.4);
+    max-height: calc(var(--s) * 340px); overflow: hidden;
+    opacity: 0; transform: translateY(calc(var(--s) * 26px)) scale(.96);
+    transition: opacity .22s, transform .22s;
+  }
+  #bubble.show { opacity: 1; transform: none; }
+  #bubble::before {
+    content: ""; position: absolute; top: calc(var(--s) * -26px); left: 50%; margin-left: calc(var(--s) * -24px);
+    border: calc(var(--s) * 24px) solid transparent; border-top: 0; border-bottom: calc(var(--s) * 28px) solid #fff;
+  }
+  #bubble .who { display: block; font-size: .56em; color: #64748b; margin-bottom: .2em; direction: ltr; }
+  #bubble .w { visibility: hidden; }
+  #bubble .w.on { visibility: visible; }
+
+  #sound {
+    position: absolute; z-index: 30; left: 50%; top: calc(var(--s) * 120px); transform: translateX(-50%);
+    display: none; background: #22c55e; color: #fff; border: 0; border-radius: 999px;
+    padding: calc(var(--s) * 14px) calc(var(--s) * 36px); font-size: calc(var(--s) * 30px); font-weight: 700; cursor: pointer;
+  }
+
+  /* ---------- حركات SVG ---------- */
+  @keyframes rise { 0% { opacity: 0; transform: translateY(0) scale(.6); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-330px) scale(1.15); } }
+  @keyframes fall { 0% { opacity: 1; transform: translateY(-40px) rotate(0); } 100% { opacity: 0; transform: translateY(900px) rotate(540deg); } }
+  @keyframes puff { 0% { opacity: .9; transform: translate(0,0) scale(.5); } 100% { opacity: 0; transform: translate(var(--dx,0), -150px) scale(1.7); } }
+  @keyframes tear { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: .95; } 100% { opacity: 0; transform: translateY(88px); } }
+  @keyframes drip { 0% { opacity: 0; transform: translateY(0); } 20% { opacity: .9; } 100% { opacity: 0; transform: translateY(46px); } }
+  @keyframes twinkle { 50% { opacity: .25; } }
+  @keyframes rain { from { transform: translateY(-60px); } to { transform: translateY(420px); } }
+  @keyframes zz { 0% { opacity: 0; transform: translate(0,0) scale(.6); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(40px,-120px) scale(1.3); } }
+  @keyframes steam { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: .6; } 100% { opacity: 0; transform: translateY(-46px); } }
+  @keyframes veinpop { 0%,100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+  @keyframes beat { 0%,100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+  @keyframes flicker { 0%,100% { opacity: 1; } 45% { opacity: .35; } 55% { opacity: .9; } 70% { opacity: .5; } }
+  @keyframes disco { 0% { opacity: 0; } 20% { opacity: .55; } 100% { opacity: 0; } }
+  .twinkle { animation: twinkle 2.4s ease-in-out infinite; }
+  .fxp { animation: rise 2.6s ease-out forwards; }
+  .confetti { animation: fall 2.6s ease-in forwards; }
+  .puff { animation: puff 1.6s ease-out forwards; }
+  .tear { animation: tear 1.6s ease-in infinite; }
+  .drip { animation: drip 2.1s ease-in infinite; }
+  .zz { animation: zz 3s ease-out infinite; }
+  .steam { animation: steam 2.4s ease-in-out infinite; }
+  .vein { animation: veinpop .5s ease-in-out infinite; }
+  .beat { animation: beat .8s ease-in-out infinite; }
+  .flicker { animation: flicker 1.1s linear infinite; }
+  .rainline { animation: rain .9s linear infinite; }
+</style>
+</head>
+<body>
+<div id="stage">
+<svg id="scene" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="gWall" x1="0" y1="0" x2="0" y2="1"><stop id="wall1" offset="0" stop-color="#cfd8ff"/><stop id="wall2" offset="1" stop-color="#b3bff0"/></linearGradient>
+  <linearGradient id="gFloor" x1="0" y1="0" x2="0" y2="1"><stop id="floor1" offset="0" stop-color="#c89b6d"/><stop id="floor2" offset="1" stop-color="#9c6f46"/></linearGradient>
+  <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop id="sky1" offset="0" stop-color="#8fd3ff"/><stop id="sky2" offset="1" stop-color="#e9f8ff"/></linearGradient>
+  <linearGradient id="gDesk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9a6a42"/><stop offset="1" stop-color="#6e4a2e"/></linearGradient>
+  <linearGradient id="gBalloon" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a93"/><stop offset="1" stop-color="#d62855"/></linearGradient>
+  <radialGradient id="gLamp"><stop offset="0" stop-color="#ffd98a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd98a" stop-opacity="0"/></radialGradient>
+  <radialGradient id="gScreen"><stop offset="0" stop-color="#7dd3fc" stop-opacity=".55"/><stop offset="1" stop-color="#7dd3fc" stop-opacity="0"/></radialGradient>
+  <filter id="fGlow" x="-30%" y="-60%" width="160%" height="220%"><feGaussianBlur stdDeviation="9"/></filter>
+  <clipPath id="cpWin"><rect x="70" y="430" width="320" height="370" rx="14"/></clipPath>
+  <clipPath id="cpEye"><ellipse cx="0" cy="0" rx="36" ry="42"/></clipPath>
+  <clipPath id="cpMouth"><path id="mouthClipPath" d=""/></clipPath>
+</defs>
+
+<!-- ================= الأوضة ================= -->
+<g id="roomImg"></g>
+<g id="roomArt">
+  <rect width="1080" height="1190" fill="url(#gWall)"/>
+  <g id="stripes" opacity=".07" fill="#000"></g>
+  <rect y="1190" width="1080" height="730" fill="url(#gFloor)"/>
+  <g stroke="#000" stroke-opacity=".13" stroke-width="3">
+    <line x1="0" y1="1250" x2="1080" y2="1250"/><line x1="0" y1="1320" x2="1080" y2="1320"/>
+    <line x1="0" y1="1410" x2="1080" y2="1410"/><line x1="0" y1="1520" x2="1080" y2="1520"/>
+    <line x1="0" y1="1650" x2="1080" y2="1650"/><line x1="0" y1="1800" x2="1080" y2="1800"/>
+  </g>
+  <rect y="1174" width="1080" height="18" fill="#fff" opacity=".55"/>
+  <rect id="led" y="1192" width="1080" height="5" fill="#7dd3fc" style="fill:#7dd3fc"/>
+  <ellipse cx="540" cy="1840" rx="560" ry="80" fill="#6d5ae6" opacity=".85"/>
+  <ellipse cx="540" cy="1840" rx="430" ry="52" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="6"/>
+
+  <!-- لمبات الزينة -->
+  <path id="fairy" d="M -10 232 Q 270 340 540 252 T 1090 236" fill="none" stroke="#3b3b4f" stroke-width="3"/>
+  <g id="bulbs"></g>
+
+  <!-- الشباك -->
+  <g clip-path="url(#cpWin)">
+    <rect x="70" y="430" width="320" height="370" fill="url(#gSky)"/>
+    <g id="stars" opacity="0"></g>
+    <circle id="sun" cx="300" cy="520" r="44" fill="#ffe27a"/>
+    <g id="moon" opacity="0"><circle cx="300" cy="520" r="40" fill="#f8fafc"/><circle cx="318" cy="508" r="36" fill="#1a2350" id="moonCut"/></g>
+    <g id="city" fill="#3b4a73" opacity=".85">
+      <rect x="70" y="690" width="60" height="110"/><rect x="135" y="650" width="50" height="150"/>
+      <rect x="190" y="710" width="70" height="90"/><rect x="265" y="670" width="55" height="130"/><rect x="325" y="700" width="70" height="100"/>
+    </g>
+    <g id="rain" opacity="0"></g>
+  </g>
+  <rect x="70" y="430" width="320" height="370" rx="14" fill="none" stroke="#fff" stroke-width="14"/>
+  <line x1="230" y1="430" x2="230" y2="800" stroke="#fff" stroke-width="10"/>
+  <line x1="70" y1="615" x2="390" y2="615" stroke="#fff" stroke-width="10"/>
+  <rect x="52" y="800" width="356" height="22" rx="6" fill="#e8e8f0"/>
+  <path d="M70 430 Q 120 600 70 800 L 70 430 Z" fill="#ff7aa8" opacity=".85"/>
+  <path d="M390 430 Q 340 600 390 800 L 390 430 Z" fill="#ff7aa8" opacity=".85"/>
+
+  <!-- لافتة النيون -->
+  <text id="neonGlow" x="850" y="520" text-anchor="middle" font-size="104" font-weight="800" filter="url(#fGlow)" style="fill:#7dd3fc" opacity=".8">شفاطة</text>
+  <text id="neon" x="850" y="520" text-anchor="middle" font-size="104" font-weight="800" style="fill:#e8fbff;stroke:#7dd3fc" stroke-width="3">شفاطة</text>
+
+  <!-- ساعة -->
+  <g transform="translate(0 -48)">
+  <circle cx="540" cy="500" r="56" fill="#fff" stroke="#3b3b4f" stroke-width="8"/>
+  <g id="ticks" stroke="#3b3b4f" stroke-width="4"></g>
+  <line id="hHour" x1="540" y1="500" x2="540" y2="466" stroke="#1f2937" stroke-width="7" stroke-linecap="round"/>
+  <line id="hMin" x1="540" y1="500" x2="540" y2="452" stroke="#1f2937" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="540" cy="500" r="6" fill="#ef4444"/>
+  </g>
+
+  <!-- رف -->
+  <rect x="700" y="716" width="330" height="16" rx="4" fill="#8b5e3c"/>
+  <rect x="725" y="732" width="10" height="26" fill="#6b4529"/><rect x="990" y="732" width="10" height="26" fill="#6b4529"/>
+  <rect x="716" y="624" width="24" height="92" rx="3" fill="#ef476f"/><rect x="742" y="640" width="22" height="76" rx="3" fill="#ffd166"/>
+  <rect x="766" y="618" width="26" height="98" rx="3" fill="#06d6a0"/><rect x="796" y="650" width="20" height="66" rx="3" fill="#118ab2"/>
+  <path d="M870 716 L 880 668 L 920 668 L 930 716 Z" fill="#c2693f"/>
+  <g fill="#2fb26a"><ellipse cx="885" cy="650" rx="12" ry="28" transform="rotate(-25 885 650)"/><ellipse cx="900" cy="640" rx="12" ry="32"/><ellipse cx="915" cy="650" rx="12" ry="28" transform="rotate(25 915 650)"/></g>
+  <rect x="954" y="652" width="52" height="40" rx="8" fill="#9db4c8"/><rect x="962" y="696" width="36" height="20" rx="4" fill="#7c93a8"/>
+  <circle cx="969" cy="672" r="6" fill="#22d3ee"/><circle cx="991" cy="672" r="6" fill="#22d3ee"/><line x1="980" y1="652" x2="980" y2="636" stroke="#7c93a8" stroke-width="4"/>
+
+  <!-- بوسترات -->
+  <g transform="translate(55 860) rotate(-3)">
+    <rect width="170" height="230" fill="#1e1b4b" stroke="#fff" stroke-width="6"/>
+    <circle cx="85" cy="85" r="38" fill="#fb923c"/><path d="M0 230 L 60 130 L 110 190 L 140 150 L 170 200 L 170 230 Z" fill="#312e81"/>
+    <text x="85" y="215" text-anchor="middle" font-size="24" font-weight="800" fill="#fff">GOOD VIBES</text>
+  </g>
+  <g transform="translate(850 790) rotate(2)">
+    <rect width="170" height="210" fill="#fde68a" stroke="#fff" stroke-width="6"/>
+    <circle cx="85" cy="78" r="44" fill="#ef4444"/><text x="85" y="92" text-anchor="middle" font-size="38" font-weight="800" fill="#fff">LIVE</text>
+    <text x="85" y="170" text-anchor="middle" font-size="26" font-weight="800" fill="#7c2d12">AI ROOM</text>
+  </g>
+
+  <!-- سرير -->
+  <rect x="-20" y="990" width="64" height="250" rx="10" fill="#8b5e3c"/>
+  <rect x="30" y="1110" width="320" height="120" rx="22" fill="#e9edff"/>
+  <rect x="44" y="1076" width="126" height="58" rx="29" fill="#fff"/>
+  <path d="M150 1118 L 340 1118 L 340 1232 L 150 1232 Z" fill="#8b7cff"/>
+  <g stroke="#fff" stroke-opacity=".35" stroke-width="6"><line x1="190" y1="1118" x2="190" y2="1232"/><line x1="240" y1="1118" x2="240" y2="1232"/><line x1="290" y1="1118" x2="290" y2="1232"/></g>
+
+  <!-- نبتة الركن -->
+  <path d="M948 1130 L 1052 1130 L 1040 1262 L 960 1262 Z" fill="#c2693f"/>
+  <g fill="#2fb26a">
+    <ellipse cx="1000" cy="1030" rx="26" ry="100"/><ellipse cx="960" cy="1060" rx="24" ry="84" transform="rotate(-28 960 1060)"/>
+    <ellipse cx="1042" cy="1060" rx="24" ry="84" transform="rotate(28 1042 1060)"/><ellipse cx="930" cy="1100" rx="20" ry="64" transform="rotate(-55 930 1100)"/>
+    <ellipse cx="1072" cy="1100" rx="20" ry="64" transform="rotate(55 1072 1100)"/>
+  </g>
+
+  <!-- مونيتور -->
+  <rect x="190" y="1210" width="30" height="60" fill="#374151"/><rect x="150" y="1258" width="110" height="14" rx="6" fill="#374151"/>
+  <rect x="70" y="1050" width="290" height="170" rx="12" fill="#1f2937"/>
+  <rect x="82" y="1062" width="266" height="146" rx="6" fill="#0b1220"/>
+  <g id="code"></g>
+  <ellipse id="screenGlow" cx="215" cy="1135" rx="260" ry="190" fill="url(#gScreen)" opacity=".5"/>
+
+  <!-- لمبة المكتب -->
+  <ellipse cx="880" cy="1268" rx="52" ry="10" fill="#2d2d3a"/>
+  <polyline points="880,1262 905,1120 850,1052" fill="none" stroke="#2d2d3a" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M800 1060 L 862 1020 L 906 1070 Z" fill="#f59e0b"/>
+  <circle id="lampGlow" cx="840" cy="1110" r="300" fill="url(#gLamp)" opacity="0"/>
+</g>
+
+<!-- ================= الشخصية ================= -->
+<g id="actor" transform="translate(540 800)">
+
+  <!-- الشخص -->
+  <g id="person">
+    <g id="bodyG">
+      <path d="M-130 150 Q 0 250 130 150 Q 150 230 0 280 Q -150 230 -130 150 Z" fill="#5b43d6"/>
+      <rect x="-48" y="120" width="96" height="100" rx="30" fill="#e3b693"/>
+      <path d="M-84 178 Q -240 205 -262 310 L -272 640 L 272 640 L 262 310 Q 240 205 84 178 Q 0 262 -84 178 Z" fill="#7c5cff"/>
+      <path d="M-84 178 Q 0 262 84 178 Q 70 222 0 250 Q -70 222 -84 178 Z" fill="#6a4ae8"/>
+      <g stroke="#e8e6ff" stroke-width="6" stroke-linecap="round"><line x1="-38" y1="236" x2="-44" y2="340"/><line x1="38" y1="236" x2="44" y2="340"/></g>
+      <circle cx="-44" cy="344" r="8" fill="#e8e6ff"/><circle cx="44" cy="344" r="8" fill="#e8e6ff"/>
+      <circle cx="0" cy="410" r="46" fill="#fff" opacity=".16"/>
+      <text x="0" y="426" text-anchor="middle" font-size="46" font-weight="800" fill="#fff" opacity=".85">AI</text>
+    </g>
+    <g id="headG">
+      <path d="M-166 -40 Q -190 -210 0 -228 Q 190 -210 166 -40 L 176 60 Q 0 -20 -176 60 Z" fill="#5a3a22"/>
+      <ellipse cx="-152" cy="14" rx="24" ry="34" fill="#efc7a6"/><ellipse cx="152" cy="14" rx="24" ry="34" fill="#efc7a6"/>
+      <ellipse id="faceBase" cx="0" cy="0" rx="150" ry="172" fill="#f6d5bd"/>
+      <path d="M-120 -10 Q 0 -230 120 -10 Q 100 -90 0 -100 Q -100 -90 -120 -10 Z" fill="#f6d5bd" opacity="0"/>
+      <path id="nose" d="M-5 14 Q 9 42 -9 46" fill="none" stroke="#dba98a" stroke-width="5" stroke-linecap="round"/>
+      <!-- الشعر الأمامي -->
+      <path d="M-160 -48 Q -176 -214 0 -226 Q 176 -214 160 -48 Q 150 -120 96 -138 Q 20 -96 -70 -150 Q -138 -118 -160 -48 Z" fill="#6b4529"/>
+      <path d="M-96 -170 Q -40 -214 20 -200" fill="none" stroke="#8a5d38" stroke-width="10" stroke-linecap="round" opacity=".7"/>
+      <!-- سماعات -->
+      <path d="M-176 -20 Q -196 -250 0 -262 Q 196 -250 176 -20" fill="none" stroke="#2b2b3a" stroke-width="20" stroke-linecap="round"/>
+      <rect x="-198" y="-36" width="46" height="96" rx="20" fill="#2b2b3a"/><rect x="152" y="-36" width="46" height="96" rx="20" fill="#2b2b3a"/>
+      <rect id="hpL" x="-192" y="-6" width="34" height="10" rx="5" fill="#7dd3fc" style="fill:#7dd3fc"/><rect id="hpR" x="158" y="-6" width="34" height="10" rx="5" fill="#7dd3fc" style="fill:#7dd3fc"/>
+    </g>
+  </g>
+
+  <!-- الأشكال التانية -->
+  <g id="formPizza" display="none">
+    <rect x="-260" y="-230" width="520" height="76" rx="38" fill="#e0a43c" stroke="#b8791f" stroke-width="8"/>
+    <path d="M-244 -160 L 244 -160 L 0 292 Z" fill="#ffc83d" stroke="#e0a43c" stroke-width="10" stroke-linejoin="round"/>
+    <circle cx="-170" cy="-96" r="40" fill="#d9483b"/><circle cx="168" cy="-92" r="36" fill="#d9483b"/><circle cx="-20" cy="170" r="30" fill="#d9483b"/><circle cx="-84" cy="86" r="24" fill="#d9483b"/><circle cx="92" cy="90" r="26" fill="#d9483b"/>
+    <circle cx="-12" cy="-196" r="12" fill="#fff" opacity=".35"/><circle cx="120" cy="-196" r="10" fill="#fff" opacity=".35"/>
+  </g>
+  <g id="formCat" display="none">
+    <path d="M-236 -80 L -200 -300 L -70 -190 Z" fill="#f2a65a"/><path d="M236 -80 L 200 -300 L 70 -190 Z" fill="#f2a65a"/>
+    <path d="M-196 -120 L -180 -238 L -112 -184 Z" fill="#ff9fb2"/><path d="M196 -120 L 180 -238 L 112 -184 Z" fill="#ff9fb2"/>
+    <ellipse cx="0" cy="10" rx="260" ry="214" fill="#f2a65a"/>
+    <g stroke="#c97a2e" stroke-width="12" stroke-linecap="round"><line x1="0" y1="-196" x2="0" y2="-140"/><line x1="-56" y1="-190" x2="-44" y2="-142"/><line x1="56" y1="-190" x2="44" y2="-142"/></g>
+    <path d="M-16 38 L 16 38 L 0 58 Z" fill="#ff7a93"/>
+    <g stroke="#7c4a1a" stroke-width="5" stroke-linecap="round" opacity=".8"><line x1="-130" y1="62" x2="-290" y2="30"/><line x1="-130" y1="82" x2="-292" y2="86"/><line x1="-124" y1="100" x2="-280" y2="140"/><line x1="130" y1="62" x2="290" y2="30"/><line x1="130" y1="82" x2="292" y2="86"/><line x1="124" y1="100" x2="280" y2="140"/></g>
+  </g>
+  <g id="formRobot" display="none">
+    <line x1="0" y1="-200" x2="0" y2="-272" stroke="#7c93a8" stroke-width="12"/><circle id="antenna" cx="0" cy="-286" r="24" fill="#ef4444"/>
+    <rect x="-252" y="-60" width="34" height="120" rx="14" fill="#7c93a8"/><rect x="218" y="-60" width="34" height="120" rx="14" fill="#7c93a8"/>
+    <rect x="-232" y="-200" width="464" height="400" rx="70" fill="#9db4c8" stroke="#6f879c" stroke-width="10"/>
+    <rect x="-186" y="-138" width="372" height="250" rx="44" fill="#0f172a"/>
+    <g fill="#6f879c"><circle cx="-200" cy="-170" r="9"/><circle cx="200" cy="-170" r="9"/><circle cx="-200" cy="170" r="9"/><circle cx="200" cy="170" r="9"/></g>
+    <rect x="-70" y="140" width="140" height="22" rx="8" fill="#6f879c"/>
+  </g>
+  <g id="formBalloon" display="none">
+    <path d="M-16 300 L 16 300 L 0 270 Z" fill="#d62855"/>
+    <path id="balloonString" d="M0 300 Q -40 380 10 460 T 0 620" fill="none" stroke="#e2e8f0" stroke-width="5"/>
+    <ellipse cx="0" cy="-20" rx="240" ry="292" fill="url(#gBalloon)"/>
+    <ellipse cx="-110" cy="-140" rx="40" ry="70" fill="#fff" opacity=".28" transform="rotate(25 -110 -140)"/>
+  </g>
+  <g id="formTeapot" display="none">
+    <path d="M-236 40 Q -330 -30 -350 -120 L -300 -140 Q -290 -60 -214 -20 Z" fill="#4a98d6"/>
+    <path d="M232 -60 Q 372 -80 372 20 Q 372 120 226 120" fill="none" stroke="#4a98d6" stroke-width="34" stroke-linecap="round"/>
+    <ellipse cx="0" cy="20" rx="262" ry="212" fill="#5aa9e6"/>
+    <ellipse cx="0" cy="-168" rx="130" ry="34" fill="#4a98d6"/><circle cx="0" cy="-210" r="28" fill="#4a98d6"/>
+    <path d="M-250 70 Q 0 150 250 70" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="10"/>
+    <ellipse cx="-130" cy="-60" rx="30" ry="62" fill="#fff" opacity=".22" transform="rotate(25 -130 -60)"/>
+  </g>
+  <image id="formImg" display="none" x="-350" y="-350" width="700" height="700" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- الوش (بيتنقل بين الشخص والأشكال) -->
+  <g id="face">
+    <ellipse id="cheekL" cx="-92" cy="52" rx="36" ry="21" fill="#ff7a8a" opacity="0"/>
+    <ellipse id="cheekR" cx="92" cy="52" rx="36" ry="21" fill="#ff7a8a" opacity="0"/>
+    <g id="eyeL" transform="translate(-62 -8)">
+      <g id="eyeLs"><g clip-path="url(#cpEye)">
+        <ellipse rx="36" ry="42" fill="#fff" class="sclera"/>
+        <g id="pupilL"><circle r="18" fill="#2b2118" class="pup"/><circle cx="-6" cy="-7" r="6.5" fill="#fff"/></g>
+        <path id="heartL" d="M0 12 C -32 -16 -36 -36 -17 -36 C -6 -36 0 -28 0 -22 C 0 -28 6 -36 17 -36 C 36 -36 32 -16 0 12 Z" fill="#ff4d6d" opacity="0"/>
+        <rect id="lidL" x="-44" y="-50" width="88" height="0" fill="#f6d5bd" class="lid"/>
+      </g></g>
+      <path id="lashL" d="M-30 0 Q 0 14 30 0" fill="none" stroke="#3a2a1d" stroke-width="8" stroke-linecap="round" opacity="0"/>
+    </g>
+    <g id="eyeR" transform="translate(62 -8)">
+      <g id="eyeRs"><g clip-path="url(#cpEye)">
+        <ellipse rx="36" ry="42" fill="#fff" class="sclera"/>
+        <g id="pupilR"><circle r="18" fill="#2b2118" class="pup"/><circle cx="-6" cy="-7" r="6.5" fill="#fff"/></g>
+        <path id="heartR" d="M0 12 C -32 -16 -36 -36 -17 -36 C -6 -36 0 -28 0 -22 C 0 -28 6 -36 17 -36 C 36 -36 32 -16 0 12 Z" fill="#ff4d6d" opacity="0"/>
+        <rect id="lidR" x="-44" y="-50" width="88" height="0" fill="#f6d5bd" class="lid"/>
+      </g></g>
+      <path id="lashR" d="M-30 0 Q 0 14 30 0" fill="none" stroke="#3a2a1d" stroke-width="8" stroke-linecap="round" opacity="0"/>
+    </g>
+    <path id="browL" d="M-36 0 Q 0 -10 36 0" fill="none" stroke="#4a3320" stroke-width="14" stroke-linecap="round" class="brow" transform="translate(-62 -80)"/>
+    <path id="browR" d="M-36 0 Q 0 -10 36 0" fill="none" stroke="#4a3320" stroke-width="14" stroke-linecap="round" class="brow" transform="translate(62 -80)"/>
+    <path id="mouth" d="" fill="#5b1a2b" stroke="#7a2336" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+    <g clip-path="url(#cpMouth)"><rect id="teeth" x="-60" y="60" width="120" height="0" fill="#fff"/><ellipse id="tongue" cx="0" cy="118" rx="26" ry="16" fill="#ff7a93"/></g>
+    <g id="tears" opacity="0">
+      <path class="tear" d="M-88 46 Q -100 74 -88 84 Q -76 74 -88 46 Z" fill="#7dd3fc"/>
+      <path class="tear" style="animation-delay:.7s" d="M88 46 Q 76 74 88 84 Q 100 74 88 46 Z" fill="#7dd3fc"/>
+    </g>
+    <path id="sweat" class="drip" d="M128 -78 Q 112 -48 128 -36 Q 144 -48 128 -78 Z" fill="#7dd3fc" opacity="0"/>
+    <g id="vein" opacity="0" stroke="#e11d48" stroke-width="7" stroke-linecap="round" fill="none" class="t">
+      <path d="M96 -132 Q 112 -134 112 -150"/><path d="M130 -134 Q 114 -134 114 -150"/><path d="M96 -168 Q 112 -166 112 -150"/><path d="M130 -166 Q 114 -166 114 -150"/>
+    </g>
+  </g>
+
+  <g id="auras">
+    <g id="zzz" opacity="0" font-weight="800" fill="#c7d2fe">
+      <text class="zz" x="150" y="-150" font-size="64">Z</text><text class="zz" style="animation-delay:1s" x="190" y="-200" font-size="48">z</text><text class="zz" style="animation-delay:2s" x="226" y="-246" font-size="36">z</text>
+    </g>
+    <g id="qmark" opacity="0"><text x="190" y="-150" font-size="92" font-weight="800" fill="#fde047" stroke="#a16207" stroke-width="3" class="t beat">?</text></g>
+    <g id="steamL" opacity="0" fill="#fff"><circle class="steam" cx="-190" cy="-90" r="20"/><circle class="steam" style="animation-delay:.8s" cx="-215" cy="-120" r="16"/></g>
+    <g id="steamR" opacity="0" fill="#fff"><circle class="steam" cx="190" cy="-90" r="20"/><circle class="steam" style="animation-delay:1.2s" cx="215" cy="-120" r="16"/></g>
+    <text id="prop" x="300" y="-190" font-size="150" text-anchor="middle" opacity="0"></text>
+  </g>
+</g>
+
+<!-- ================= المكتب ================= -->
+<g id="deskGroup">
+  <rect x="40" y="1336" width="46" height="590" fill="#6e4a2e"/><rect x="994" y="1336" width="46" height="590" fill="#6e4a2e"/>
+  <rect x="70" y="1336" width="940" height="360" fill="url(#gDesk)"/>
+  <g fill="none" stroke="#4e3320" stroke-width="5" opacity=".7"><rect x="110" y="1380" width="270" height="130" rx="10"/><rect x="700" y="1380" width="270" height="130" rx="10"/><rect x="110" y="1550" width="270" height="110" rx="10"/><rect x="700" y="1550" width="270" height="110" rx="10"/></g>
+  <g fill="#e8c27a"><circle cx="245" cy="1445" r="12"/><circle cx="835" cy="1445" r="12"/><circle cx="245" cy="1605" r="12"/><circle cx="835" cy="1605" r="12"/></g>
+  <path d="M10 1268 L 1070 1268 L 1090 1340 L -10 1340 Z" fill="#c08a5c"/>
+  <rect x="-10" y="1340" width="1100" height="14" fill="#8a5c3a"/>
+  <rect id="led2" x="-10" y="1354" width="1100" height="6" fill="#7dd3fc" style="fill:#7dd3fc"/>
+</g>
+
+<!-- الإيدين فوق المكتب -->
+<g id="arms" transform="translate(540 800)">
+  <path id="armL" d="" fill="none" stroke="#7c5cff" stroke-width="84" stroke-linecap="round" stroke-linejoin="round"/>
+  <path id="armR" d="" fill="none" stroke="#7c5cff" stroke-width="84" stroke-linecap="round" stroke-linejoin="round"/>
+  <g id="handL"><circle r="46" fill="#f2c9a8"/><ellipse cx="30" cy="-18" rx="14" ry="22" fill="#f2c9a8" transform="rotate(28)"/></g>
+  <g id="handR"><circle r="46" fill="#f2c9a8"/><ellipse cx="-30" cy="-18" rx="14" ry="22" fill="#f2c9a8" transform="rotate(-28)"/></g>
+  <line id="finger" x1="0" y1="0" x2="0" y2="0" stroke="#f2c9a8" stroke-width="26" stroke-linecap="round" opacity="0"/>
+</g>
+
+<!-- كوباية الشاي -->
+<g id="mug" transform="translate(860 1300)">
+  <path d="M-34 -64 L 34 -64 L 28 0 Q 0 14 -28 0 Z" fill="#fff"/>
+  <path d="M34 -50 Q 70 -48 62 -22 Q 56 -4 30 -10" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"/>
+  <ellipse cx="0" cy="-62" rx="34" ry="9" fill="#a0522d"/>
+  <g id="mugSteam" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="5" stroke-linecap="round">
+    <path class="steam" d="M-12 -80 q -8 -14 0 -26 q 8 -12 0 -24"/><path class="steam" style="animation-delay:1s" d="M12 -80 q -8 -14 0 -26 q 8 -12 0 -24"/>
+  </g>
+</g>
+
+<!-- ظل الليل / النوم + أضواء ديسكو -->
+<rect id="shade" width="1080" height="1920" fill="#050914" opacity="0" pointer-events="none"/>
+<g id="disco" opacity="0" pointer-events="none">
+  <polygon points="0,0 380,0 700,1920 -200,1920" fill="#f472b6" opacity=".35"/>
+  <polygon points="1080,0 700,0 380,1920 1280,1920" fill="#38bdf8" opacity=".35"/>
+</g>
+<g id="fx" pointer-events="none"></g>
+</svg>
+
+<div id="label">شخصية ذكاء اصطناعي · <span>AI-generated</span></div>
+<div id="moodchip"></div>
+<div id="ear">🎙️ سامعك</div>
+<div id="comment"></div>
+<div id="bubble"></div>
+<button id="sound">🔊 تشغيل الصوت</button>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const Q = new URLSearchParams(location.search);
+const PREVIEW = Q.has('preview');
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, k) => a + (b - a) * k;
+
+// ───────────────────────── ثوابت ─────────────────────────
+const EMO_LABEL = {
+  neutral: ['😐', 'رايق'], happy: ['😄', 'مبسوط'], excited: ['🤩', 'متحمس'], laughing: ['😂', 'بيضحك'],
+  love: ['😍', 'بيحب'], shy: ['😳', 'متكسف'], surprised: ['😲', 'مصدوم'], smug: ['😏', 'مغرور'],
+  thinking: ['🤔', 'بيفكر'], annoyed: ['😤', 'متضايق'], sad: ['😢', 'زعلان'], sleepy: ['😴', 'نعسان'], bored: ['🥱', 'زهقان'],
+};
+const NEON = {
+  neutral: '#7dd3fc', happy: '#fbbf24', excited: '#f472b6', laughing: '#fbbf24', love: '#ff5c8a', shy: '#fb7185',
+  surprised: '#fde047', smug: '#a78bfa', thinking: '#34d399', annoyed: '#ff4d4d', sad: '#60a5fa', sleepy: '#6366f1', bored: '#94a3b8',
+};
+const PROPS = { laugh: '😂', think: '🤔', point: '👉', clap: '👏', facepalm: '🤦', drink: '☕', dance: '🎵', wave: '👋',
+  shrug: '🤷', cover: '🙈', yawn: '🥱', cheer: '🙌', listen: '👂', type: '⌨️' };
+const FORM_FACE = {
+  normal:  { x: 0, y: 0,   s: 1,   lid: '#f6d5bd', brow: '#4a3320', pupil: '#2b2118', sclera: '#fff', mouth: '#5b1a2b' },
+  pizza:   { x: 0, y: -22, s: .84, lid: '#ffc83d', brow: '#8a4b0f', pupil: '#2b2118', sclera: '#fff', mouth: '#5b1a2b' },
+  cat:     { x: 0, y: -6,  s: .96, lid: '#f2a65a', brow: '#8a4b0f', pupil: '#1f2a1a', sclera: '#fff', mouth: '#5b1a2b' },
+  robot:   { x: 0, y: -10, s: .9,  lid: '#0f172a', brow: '#38bdf8', pupil: '#0891b2', sclera: '#e0f2fe', mouth: '#0b3a52' },
+  balloon: { x: 0, y: -34, s: .95, lid: '#f0405f', brow: '#7a0f2a', pupil: '#2b2118', sclera: '#fff', mouth: '#5b1a2b' },
+  teapot:  { x: 0, y: 12,  s: .9,  lid: '#5aa9e6', brow: '#12466e', pupil: '#102a43', sclera: '#fff', mouth: '#12304a' },
+};
+const FORM_IDS = { pizza: 'formPizza', cat: 'formCat', robot: 'formRobot', balloon: 'formBalloon', teapot: 'formTeapot' };
+
+// ملامح الوش لكل شعور
+const BASE = { brow: 0, tilt: 0, arch: 8, open: .95, lidTilt: 0, lash: 'down', smile: .25, mw: 32, mopen: 0, skew: 0,
+  blush: 0, red: 0, tear: 0, sweat: 0, anger: 0, heart: 0, pupil: 1, headTilt: 0, headY: 0, lookX: 0, lookY: 0 };
+const EMO = {
+  neutral:   {},
+  happy:     { brow: -6, tilt: -2, arch: 12, open: .88, smile: .85, mw: 38, blush: .2, pupil: 1.05 },
+  excited:   { brow: -16, tilt: -4, arch: 14, open: 1.08, smile: 1, mw: 44, mopen: .35, blush: .3, pupil: 1.15, headY: -6 },
+  laughing:  { brow: -10, tilt: -3, open: .1, lash: 'up', smile: 1, mw: 46, mopen: .8, blush: .35, tear: .6 },
+  love:      { brow: -8, tilt: -4, open: .95, smile: .8, mw: 36, blush: .7, heart: 1 },
+  shy:       { brow: -4, tilt: -10, arch: 6, open: .8, smile: .2, mw: 24, blush: 1, sweat: .7, headTilt: -7, lookX: -.5, lookY: .6 },
+  surprised: { brow: -22, tilt: -2, arch: 16, open: 1.12, smile: 0, mw: 17, mopen: .75, pupil: .72 },
+  smug:      { brow: -2, tilt: 7, open: .62, lidTilt: 5, smile: .55, mw: 34, skew: .8, headTilt: -4 },
+  thinking:  { brow: -8, open: .9, smile: -.05, mw: 26, skew: -.5, headTilt: 7, lookX: .6, lookY: -.7 },
+  annoyed:   { brow: 4, tilt: 17, arch: 2, open: .7, lidTilt: 10, smile: -.45, mw: 34, blush: .5, red: 1, anger: 1, headY: 4 },
+  sad:       { brow: -2, tilt: -15, arch: 6, open: .78, smile: -.8, mw: 30, tear: 1, headTilt: 4, headY: 10, lookY: .5 },
+  sleepy:    { brow: 6, tilt: -3, open: .2, smile: -.05, mw: 24, headY: 14, headTilt: 5 },
+  bored:     { brow: 4, arch: 3, open: .52, smile: -.15, mw: 28, skew: -.3, headTilt: -4, lookX: .5 },
+};
+const NUM_KEYS = Object.keys(BASE).filter(k => typeof BASE[k] === 'number');
+
+// أوضاع الدراعات: [elbowX, elbowY, handX, handY] (نقطة 0,0 = مركز الراس)
+const SH = { L: [-205, 270], R: [205, 270] };
+const REST = { L: [-290, 420, -160, 492], R: [290, 420, 160, 492] };
+function mirror(a) { return [-a[0], a[1], -a[2], a[3]]; }
+function getPose(act, t) {
+  const p = { L: REST.L, R: REST.R, finger: false, mug: false, body: { y: 0, rot: 0, shake: 0 }, head: { tilt: 0, y: 0 }, face: {} };
+  const s = Math.sin, w = Math.sin(t * 9), w2 = Math.sin(t * 9 + Math.PI);
+  switch (act) {
+    case 'type':
+      p.L = [-285, 430, -95, 498 + w * 8]; p.R = [285, 430, 95, 498 + w2 * 8]; p.head.tilt = -2; p.face.lookY = .5; break;
+    case 'laugh':
+      p.L = [-290, 390, -70, 410]; p.R = mirror(p.L); p.body.shake = 1; break;
+    case 'think':
+      p.R = [250, 400, 58, 150]; p.head.tilt = 6; break;
+    case 'point':
+      p.R = [335, 300, 500, 170]; p.finger = true; p.head.tilt = -3; break;
+    case 'clap': {
+      const c = Math.abs(s(t * 10)); const x = lerp(-120, -28, c);
+      p.L = [-250, 410, x, 330]; p.R = mirror(p.L); break; }
+    case 'facepalm':
+      p.R = [235, 345, 18, -12]; p.head.tilt = 5; p.head.y = 10; break;
+    case 'drink':
+      p.R = [262, 385, 78, 140]; p.mug = true; p.head.tilt = -4; break;
+    case 'dance':
+      p.L = [-310, 150 + w * 40, -355, -30 + w * 60]; p.R = [310, 150 + w2 * 40, 355, -30 + w2 * 60];
+      p.body.rot = s(t * 5) * 5; p.body.y = -Math.abs(s(t * 5)) * 16; break;
+    case 'wave':
+      p.R = [300, 210, 360 + s(t * 9) * 36, 20]; p.head.tilt = -3; break;
+    case 'shrug':
+      p.L = [-305, 380, -335, 300]; p.R = mirror(p.L); p.body.y = -14; p.head.tilt = 5; break;
+    case 'cover':
+      p.L = [-240, 335, -72, 60]; p.R = [240, 335, 72, 60]; p.head.tilt = -6; break;
+    case 'yawn':
+      p.R = [250, 385, 46, 108]; p.head.y = -6; p.face.mopen = .95; p.face.open = .12; p.face.lash = 'down'; break;
+    case 'cheer':
+      p.L = [-290, 180, -300, -130]; p.R = mirror(p.L); p.body.y = -10; break;
+    case 'listen':
+      p.R = [290, 330, 208, 22]; p.head.tilt = 6; break;
+    case 'stand': p.body.y = -30; break;
+    case 'sit': p.body.y = 24; break;
+    case 'sleep':
+      p.L = [-300, 470, -110, 530]; p.R = [300, 470, 110, 530]; p.body.y = 70; p.head.y = 150; p.head.tilt = 11; break;
+  }
+  return p;
+}
+
+// ───────────────────────── الحالة ─────────────────────────
+const S = {
+  srv: { phase: 'idle', emo: 'neutral', act: 'idle', form: 'normal', speech: '', user: '', event: '', comment: '', listening: false, asleep: false, mood: {}, room_time: 'auto' },
+  asleep: false, speaking: false, reading: false, form: 'normal',
+  cur: Object.assign({}, BASE), arm: [].concat(REST.L, REST.R), body: { y: 0, rot: 0 }, head: { tilt: 0, y: 0 },
+  look: { x: 0, y: 0, tx: 0, ty: 0, next: 0 }, blink: { next: 1.5, at: -9 }, micro: null, nextMicro: 6, amp: 0,
+  startle: -9, pop: -9, t: 0, imgs: {}, hasRoomImg: false, theme: '', speechId: null,
+};
+
+// ───────────────────────── بناء ديكور بالـ JS ─────────────────────────
+function el(name, attrs, parent) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+(function buildDecor() {
+  const stripes = $('stripes');
+  for (let x = 0; x < 1080; x += 120) el('rect', { x, y: 0, width: 50, height: 1180 }, stripes);
+  const ticks = $('ticks');
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6, r1 = i % 3 === 0 ? 40 : 46;
+    el('line', { x1: 540 + Math.sin(a) * r1, y1: 500 - Math.cos(a) * r1, x2: 540 + Math.sin(a) * 50, y2: 500 - Math.cos(a) * 50 }, ticks);
+  }
+  const stars = $('stars');
+  for (let i = 0; i < 26; i++) {
+    const c = el('circle', { cx: 80 + (i * 97) % 300, cy: 440 + (i * 53) % 190, r: 1.5 + (i % 3), fill: '#fff' }, stars);
+    if (i % 2) c.setAttribute('class', 'twinkle'), c.style.animationDelay = (i % 5) * .4 + 's';
+  }
+  const rain = $('rain');
+  for (let i = 0; i < 18; i++) {
+    const l = el('line', { x1: 80 + i * 18, y1: 430, x2: 74 + i * 18, y2: 462, stroke: '#cfe3ff', 'stroke-width': 3, 'stroke-linecap': 'round', class: 'rainline' }, rain);
+    l.style.animationDelay = (i * 0.13 % 0.9) + 's';
+  }
+  const bulbs = $('bulbs'), cols = ['#fde047', '#fb7185', '#7dd3fc', '#86efac'];
+  const quad = (p0, p1, p2, t) => (1 - t) * (1 - t) * p0 + 2 * (1 - t) * t * p1 + t * t * p2;
+  for (let i = 0; i < 12; i++) {
+    const t = i / 11, x = quad(-10, 270, 540, t), y = quad(232, 340, 252, t);
+    const c = el('circle', { cx: x, cy: y + 8, r: 9, fill: cols[i % 4], class: 'twinkle' }, bulbs);
+    c.style.animationDelay = (i % 4) * .5 + 's';
+  }
+  for (let i = 0; i < 6; i++) {
+    const t = i / 6, x = quad(540, 810, 1090, t), y = quad(252, 164, 236, t);
+    const c = el('circle', { cx: x + 30, cy: y + 8, r: 9, fill: cols[(i + 1) % 4], class: 'twinkle' }, bulbs);
+    c.style.animationDelay = (i % 4) * .5 + 's';
+  }
+  const code = $('code'), widths = [120, 170, 90, 140, 60, 180, 110], colors = ['#7dd3fc', '#a78bfa', '#86efac', '#fbbf24', '#f9a8d4'];
+  widths.forEach((w, i) => {
+    const r = el('rect', { x: 98 + (i % 3) * 14, y: 1080 + i * 17, width: w, height: 8, rx: 4, fill: colors[i % 5], opacity: .8, class: 'twinkle' }, code);
+    r.style.animationDelay = (i * .37) + 's'; r.style.animationDuration = (1.8 + i * .3) + 's';
+  });
+})();
+
+// ───────────────────────── ثيمات الأوضة (حسب الوقت) ─────────────────────────
+const THEMES = {
+  day:    { wall: ['#d6defc', '#b9c6f2'], floor: ['#cfa070', '#a97a4d'], sky: ['#8fd3ff', '#e9f8ff'], sun: 1, moon: 0, stars: 0, shade: 0, lamp: 0, screen: .25, city: '#7c8fbf' },
+  sunset: { wall: ['#f1c3a6', '#d29aa6'], floor: ['#bb8a62', '#8f6444'], sky: ['#ff8a5c', '#ffd29c'], sun: 1, moon: 0, stars: 0, shade: .08, lamp: .35, screen: .4, city: '#6a3f5b' },
+  night:  { wall: ['#2d3760', '#1f2748'], floor: ['#6b4a35', '#4a3224'], sky: ['#0a1030', '#243a78'], sun: 0, moon: 1, stars: 1, shade: .16, lamp: 1, screen: .75, city: '#16204a' },
+};
+function themeName() {
+  const forced = Q.get('time') || S.srv.room_time;
+  if (forced && forced !== 'auto' && THEMES[forced]) return forced;
+  const h = new Date().getHours();
+  return h >= 6 && h < 17 ? 'day' : h < 19 && h >= 17 ? 'sunset' : 'night';
+}
+function applyTheme(name) {
+  const T = THEMES[name]; S.theme = name;
+  $('wall1').setAttribute('stop-color', T.wall[0]); $('wall2').setAttribute('stop-color', T.wall[1]);
+  $('floor1').setAttribute('stop-color', T.floor[0]); $('floor2').setAttribute('stop-color', T.floor[1]);
+  $('sky1').setAttribute('stop-color', T.sky[0]); $('sky2').setAttribute('stop-color', T.sky[1]);
+  $('sun').setAttribute('opacity', T.sun); $('moon').setAttribute('opacity', T.moon); $('stars').setAttribute('opacity', T.stars);
+  $('moonCut').setAttribute('fill', T.sky[1]);
+  $('city').setAttribute('fill', T.city);
+  $('lampGlow').setAttribute('opacity', T.lamp); $('screenGlow').setAttribute('opacity', T.screen);
+}
+function tickClock() {
+  const d = new Date(), m = d.getMinutes() + d.getSeconds() / 60, h = (d.getHours() % 12) + m / 60;
+  const set = (id, deg, len) => { const a = deg * Math.PI / 180; $(id).setAttribute('x2', 540 + Math.sin(a) * len); $(id).setAttribute('y2', 500 - Math.cos(a) * len); };
+  set('hMin', m * 6, 46); set('hHour', h * 30, 32);
+  const n = themeName(); if (n !== S.theme) applyTheme(n);
+}
+
+// ───────────────────────── الوش ─────────────────────────
+function mouthPath(w, smile, open, skew) {
+  const cy = 90, lift = smile * 16;
+  const ly = cy - lift * .7 + skew * 9, ry = cy - lift * .7 - skew * 9;
+  const avg = (ly + ry) / 2;
+  const ww = w * (1 - open * .2);
+  const topC = avg + 2 * (smile * 13) - open * 6;
+  const botC = avg + 2 * (smile * 13) + 2 * open * 40 + 3;
+  const lx = -ww, rx = ww;
+  return `M${lx.toFixed(1)} ${ly.toFixed(1)} Q 0 ${topC.toFixed(1)} ${rx.toFixed(1)} ${ry.toFixed(1)} Q 0 ${botC.toFixed(1)} ${lx.toFixed(1)} ${ly.toFixed(1)} Z`;
+}
+function setStyle(id, prop, val) { const e = $(id); if (e) e.style[prop] = val; }
+
+function renderFace(c, mopenNow, form) {
+  const F = FORM_FACE[form] || FORM_FACE.normal;
+  const eyeOpen = c.open;
+  const eyeScale = 1 + Math.max(0, eyeOpen - 1) * .6;
+  const lidH = clamp(1 - Math.min(eyeOpen, 1), 0, 1) * 92;
+  for (const side of ['L', 'R']) {
+    const sg = side === 'L' ? 1 : -1;
+    const lid = $('lid' + side);
+    lid.setAttribute('height', lidH.toFixed(1));
+    lid.setAttribute('transform', `rotate(${(sg * -c.lidTilt).toFixed(1)} 0 0)`);
+    lid.style.fill = F.lid;
+    $('eye' + side + 's').setAttribute('transform', `scale(${eyeScale.toFixed(3)})`);
+    const px = c.lookX * 11 * (c.pupil > 1 ? 1 : 1), py = c.lookY * 9;
+    $('pupil' + side).setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) scale(${c.pupil.toFixed(3)})`);
+    const lash = $('lash' + side), closed = clamp((.22 - eyeOpen) / .1, 0, 1);
+    lash.setAttribute('opacity', closed.toFixed(2));
+    lash.setAttribute('d', c.lash === 'up' ? 'M-30 6 Q 0 -22 30 6' : 'M-30 -2 Q 0 14 30 -2');
+    lash.style.stroke = form === 'robot' ? '#38bdf8' : '#3a2a1d';
+    const hearts = clamp(c.heart, 0, 1);
+    $('heart' + side).setAttribute('opacity', hearts.toFixed(2));
+    $('heart' + side).style.transform = '';
+    const brow = $('brow' + side);
+    const bx = (side === 'L' ? -62 : 62), by = -80 + c.brow;
+    const rot = side === 'L' ? c.tilt : -c.tilt;
+    brow.setAttribute('transform', `translate(${bx} ${by.toFixed(1)}) rotate(${rot.toFixed(1)})`);
+    brow.setAttribute('d', `M-36 0 Q 0 ${(-c.arch - 2).toFixed(1)} 36 0`);
+    brow.style.stroke = F.brow;
+  }
+  document.querySelectorAll('#face .pup').forEach(p => { p.style.fill = F.pupil; p.setAttribute('opacity', (1 - clamp(c.heart, 0, 1)).toFixed(2)); });
+  document.querySelectorAll('#face .sclera').forEach(p => { p.style.fill = F.sclera; });
+  const d = mouthPath(c.mw, c.smile, mopenNow, c.skew);
+  $('mouth').setAttribute('d', d); $('mouthClipPath').setAttribute('d', d);
+  $('mouth').style.fill = F.mouth;
+  $('teeth').setAttribute('height', (mopenNow > .3 && c.smile > .3 ? 26 : 0));
+  $('tongue').setAttribute('cy', (112 + (1 - mopenNow) * 20).toFixed(1));
+  const red = c.red;
+  for (const id of ['cheekL', 'cheekR']) {
+    $(id).setAttribute('opacity', clamp(c.blush * .62, 0, .8).toFixed(2));
+    $(id).style.fill = red > .4 ? '#ff4d4d' : '#ff7a8a';
+  }
+  $('tears').setAttribute('opacity', clamp(c.tear, 0, 1).toFixed(2));
+  $('sweat').setAttribute('opacity', clamp(c.sweat, 0, 1).toFixed(2));
+  $('vein').setAttribute('opacity', clamp(c.anger, 0, 1).toFixed(2));
+  $('nose').style.display = form === 'normal' ? '' : 'none';
+}
+
+// ───────────────────────── الدراعات ─────────────────────────
+function armD(s, e, h) { return `M${s[0]} ${s[1]} L${e[0].toFixed(1)} ${e[1].toFixed(1)} L${h[0].toFixed(1)} ${h[1].toFixed(1)}`; }
+function renderArms(a, pose, personVisible) {
+  const g = $('arms'); g.style.display = personVisible ? '' : 'none';
+  if (!personVisible) return;
+  $('armL').setAttribute('d', armD(SH.L, [a[0], a[1]], [a[2], a[3]]));
+  $('armR').setAttribute('d', armD(SH.R, [a[4], a[5]], [a[6], a[7]]));
+  $('handL').setAttribute('transform', `translate(${a[2].toFixed(1)} ${a[3].toFixed(1)})`);
+  $('handR').setAttribute('transform', `translate(${a[6].toFixed(1)} ${a[7].toFixed(1)})`);
+  const f = $('finger');
+  if (pose.finger) {
+    const dx = a[6] - a[4], dy = a[7] - a[5], len = Math.hypot(dx, dy) || 1;
+    f.setAttribute('x1', a[6]); f.setAttribute('y1', a[7]);
+    f.setAttribute('x2', (a[6] + dx / len * 78).toFixed(1)); f.setAttribute('y2', (a[7] + dy / len * 78).toFixed(1)); f.setAttribute('opacity', 1);
+  } else f.setAttribute('opacity', 0);
+  const mug = $('mug');
+  if (pose.mug) mug.setAttribute('transform', `translate(${(540 + a[6] + 6).toFixed(1)} ${(800 + a[7] + 44).toFixed(1)}) rotate(-8)`);
+  else mug.setAttribute('transform', 'translate(860 1300)');
+  $('mugSteam').style.display = pose.mug ? 'none' : '';
+}
+
+// ───────────────────────── المحرك الرئيسي ─────────────────────────
+function emotionNow() {
+  if (S.asleep) return 'sleepy';
+  return EMO[S.srv.emo] ? S.srv.emo : 'neutral';
+}
+function actNow(t) {
+  if (S.asleep) return 'sleep';
+  if (S.speaking) return S.srv.act || 'idle';
+  if (S.reading) return S.srv.act === 'think' ? 'think' : 'idle';
+  if (S.srv.listening) return 'listen';
+  if (S.micro && t < S.micro.until) return S.micro.act;
+  return 'idle';
+}
+function maybeMicro(t) {
+  if (S.asleep || S.speaking || S.reading || S.srv.listening || t < S.nextMicro) return;
+  const e = emotionNow();
+  const bag = e === 'sleepy' ? ['yawn', 'drink', 'yawn'] : e === 'bored' ? ['yawn', 'type', 'drink', 'think'] : ['type', 'drink', 'think', 'type'];
+  const act = bag[Math.floor(Math.random() * bag.length)];
+  S.micro = { act, until: t + 2.2 + Math.random() * 2 };
+  S.nextMicro = t + 7 + Math.random() * 12;
+}
+function pickLook(t, e) {
+  const L = S.look;
+  if (S.reading) { L.tx = -.5; L.ty = -.9; return; }
+  if (S.srv.listening) { L.tx = 0; L.ty = 0; return; }
+  if (t < L.next) return;
+  const spread = e === 'bored' ? 1 : e === 'thinking' ? .7 : .35;
+  L.tx = (Math.random() * 2 - 1) * spread; L.ty = (Math.random() * 2 - 1) * spread * .6;
+  if (S.speaking && Math.random() < .6) { L.tx *= .3; L.ty *= .3; }
+  L.next = t + 1.2 + Math.random() * 2.8;
+}
+function talkAmp(t) {
+  if (!S.speaking) return 0;
+  if (S._forceAmp !== undefined) return S._forceAmp;
+  if (analyser) { const a = readAmp(); if (a !== null) return a; }
+  return clamp(Math.abs(Math.sin(t * 13)) * .75 * (.55 + .45 * Math.abs(Math.sin(t * 4.1))), 0, 1);
+}
+
+function update(t, dt, snap) {
+  const k = snap ? 1 : 1 - Math.exp(-dt * 8);
+  const e = emotionNow(), preset = Object.assign({}, BASE, EMO[e]);
+  maybeMicro(t);
+  const act = actNow(t);
+  const pose = getPose(act, t);
+
+  // وش: لو في أمر خاص من الحركة (مثل التثاؤب) بياخد الأولوية
+  const target = Object.assign({}, preset, pose.face);
+  if (S.srv.listening && !S.speaking) { target.brow -= 5; target.open = Math.max(target.open, 1); }
+  pickLook(t, e);
+  S.look.x = lerp(S.look.x, S.look.tx, snap ? 1 : 1 - Math.exp(-dt * 14));
+  S.look.y = lerp(S.look.y, S.look.ty, snap ? 1 : 1 - Math.exp(-dt * 14));
+  target.lookX += S.look.x * (e === 'shy' ? .6 : 1); target.lookY += S.look.y;
+  if (S.asleep) { target.open = .04; target.lookX = 0; target.lookY = 0; }
+
+  for (const key of NUM_KEYS) S.cur[key] = lerp(S.cur[key], target[key], k);
+  S.cur.lash = target.lash;
+
+  // رمشة
+  const c = Object.assign({}, S.cur);
+  if (t > S.blink.next && !S.asleep) { S.blink.at = t; S.blink.next = t + 2 + Math.random() * 3.6; }
+  const bp = (t - S.blink.at) / .17;
+  if (bp >= 0 && bp <= 1) c.open *= 1 - Math.sin(bp * Math.PI) * .96;
+
+  // حركة الكلام
+  const amp = talkAmp(t);
+  S.amp = lerp(S.amp, amp, snap ? 1 : 1 - Math.exp(-dt * 26));
+  const mopen = clamp(c.mopen * (S.speaking ? .5 : 1) + S.amp * .95, 0, 1);
+  if (S.speaking && S.amp > .1) c.smile *= .8;
+
+  // صحيان مفاجئ
+  const st = clamp((t - S.startle) / .5, 0, 1);
+
+  const form = S.form;
+  renderFace(c, mopen, form);
+
+  // الجسم
+  const bt = { y: pose.body.y, rot: pose.body.rot };
+  S.body.y = lerp(S.body.y, bt.y, k); S.body.rot = lerp(S.body.rot, bt.rot, k);
+  const breathe = Math.sin(t * (S.asleep ? 1.1 : 1.9)) * (S.asleep ? 3 : 4);
+  const shake = pose.body.shake ? Math.sin(t * 34) * 5 : 0;
+  const talkBob = S.speaking ? Math.sin(t * 7) * 3 * S.amp : 0;
+  const popS = 1 + Math.max(0, 1 - (t - S.pop) / .35) * .18 * (t - S.pop < .35 ? 1 : 0);
+  const startleS = 1 + (1 - st) * .05, startleY = -(1 - st) * 22;
+  const floatY = form === 'balloon' ? Math.sin(t * 1.3) * 18 - 20 : 0;
+  const by = S.body.y + breathe + talkBob + startleY + floatY;
+  $('actor').setAttribute('transform', `translate(${540 + shake} ${800 + by}) rotate(${S.body.rot.toFixed(2)}) scale(${(popS * startleS).toFixed(3)})`);
+  $('arms').setAttribute('transform', `translate(${540 + shake} ${800 + by})`);
+
+  S.head.tilt = lerp(S.head.tilt, c.headTilt + pose.head.tilt + (form !== 'normal' ? poseFormTilt(act, t) : 0), k);
+  S.head.y = lerp(S.head.y, c.headY + pose.head.y, k);
+  const nod = S.speaking ? Math.sin(t * 5.2) * 1.6 * (.4 + S.amp) : 0;
+  $('headG').setAttribute('transform', `translate(0 ${S.head.y.toFixed(1)}) rotate(${(S.head.tilt + nod).toFixed(2)} 0 170)`);
+  if (form !== 'normal') $('actor').setAttribute('transform', `translate(${540 + shake} ${800 + by}) rotate(${(S.body.rot + S.head.tilt * .6).toFixed(2)}) scale(${(popS * startleS).toFixed(3)})`);
+
+  // الدراعات
+  const targetArm = [].concat(pose.L, pose.R);
+  for (let i = 0; i < 8; i++) S.arm[i] = lerp(S.arm[i], targetArm[i], snap ? 1 : 1 - Math.exp(-dt * 11));
+  const personVisible = form === 'normal' && !S.imgs['normal'];
+  renderArms(S.arm, pose, personVisible);
+
+  // مؤثرات ثابتة
+  const showZ = S.asleep, showQ = e === 'thinking' && !S.asleep;
+  $('zzz').setAttribute('opacity', showZ ? 1 : 0);
+  $('qmark').setAttribute('opacity', showQ ? 1 : 0);
+  $('steamL').setAttribute('opacity', e === 'annoyed' ? 1 : 0); $('steamR').setAttribute('opacity', e === 'annoyed' ? 1 : 0);
+  const prop = $('prop');
+  if (form !== 'normal' || S.imgs['normal']) { prop.textContent = PROPS[act] || ''; prop.setAttribute('opacity', PROPS[act] ? 1 : 0); }
+  else prop.setAttribute('opacity', 0);
+  $('vein').setAttribute('class', e === 'annoyed' ? 't vein' : 't');
+  const hr = $('heartL'); hr.setAttribute('class', e === 'love' ? 'beat' : '');
+  $('heartR').setAttribute('class', e === 'love' ? 'beat' : '');
+
+  // الأوضة بتتفاعل
+  const neon = NEON[e] || NEON.neutral;
+  for (const id of ['neon', 'neonGlow']) { setStyle(id, 'stroke', neon); if (id === 'neonGlow') setStyle(id, 'fill', neon); }
+  setStyle('led', 'fill', neon); setStyle('led2', 'fill', neon); setStyle('hpL', 'fill', neon); setStyle('hpR', 'fill', neon);
+  $('neon').setAttribute('class', e === 'annoyed' ? 'flicker' : '');
+  const T = THEMES[S.theme] || THEMES.day;
+  const shadeT = S.asleep ? .55 : e === 'sad' ? Math.max(T.shade, .18) : T.shade;
+  S.shade = lerp(S.shade || 0, shadeT, snap ? 1 : 1 - Math.exp(-dt * 2));
+  $('shade').setAttribute('opacity', S.shade.toFixed(3));
+  const rainT = e === 'sad' && !S.asleep ? 1 : 0; S.rain = lerp(S.rain || 0, rainT, snap ? 1 : 1 - Math.exp(-dt * 1.5));
+  $('rain').setAttribute('opacity', S.rain.toFixed(2));
+  if (S.disco > 0) { S.disco = Math.max(0, S.disco - dt); }
+  $('disco').setAttribute('opacity', S.disco > 0 ? (.5 + .5 * Math.sin(t * 9)).toFixed(2) : 0);
+}
+function poseFormTilt(act, t) {
+  switch (act) {
+    case 'laugh': return Math.sin(t * 30) * 3;
+    case 'dance': return Math.sin(t * 5) * 8;
+    case 'think': return 6; case 'facepalm': return 9; case 'point': return -6;
+    case 'cover': return -8; case 'clap': return Math.sin(t * 10) * 3; case 'cheer': return -3;
+  }
+  return 0;
+}
+
+// ───────────────────────── الشكل (form) ─────────────────────────
+function setForm(form) {
+  if (form === S.form && S.formInit) return;
+  const first = !S.formInit; S.formInit = true;
+  const prev = S.form; S.form = form;
+  const imgOk = !!S.imgs[form];
+  $('person').setAttribute('display', form === 'normal' && !imgOk ? '' : 'none');
+  for (const f in FORM_IDS) $(FORM_IDS[f]).setAttribute('display', form === f && !imgOk ? '' : 'none');
+  const im = $('formImg');
+  if (imgOk) { im.setAttribute('href', S.imgs[form].src); im.setAttribute('display', ''); } else im.setAttribute('display', 'none');
+  const F = FORM_FACE[form] || FORM_FACE.normal;
+  const face = $('face');
+  if (form === 'normal') { face.setAttribute('transform', ''); }
+  else face.setAttribute('transform', `translate(${F.x} ${F.y}) scale(${F.s})`);
+  $('face').style.display = imgOk ? 'none' : '';
+  if (form !== 'normal') {
+    // الوش بيتنقل فوق الشكل
+    const actor = $('actor'), faceEl = $('face');
+    actor.insertBefore(faceEl, $('auras'));
+  }
+  if (form === 'normal') { const head = $('headG'); head.appendChild($('face')); }
+  if (!first && prev !== form) { S.pop = S.t; burst(['💨', '✨'], 6); }
+}
+
+// ───────────────────────── مؤثرات ─────────────────────────
+function burst(chars, n, ox = 0, oy = -60, spread = 300) {
+  const fx = $('fx');
+  for (let i = 0; i < n; i++) {
+    const t = el('text', { x: 540 + ox + (Math.random() * 2 - 1) * spread, y: 960 + oy + Math.random() * 120, 'font-size': 64 + Math.random() * 36, 'text-anchor': 'middle', class: 'fxp t' }, fx);
+    t.textContent = chars[Math.floor(Math.random() * chars.length)];
+    t.style.animationDelay = (Math.random() * .5) + 's';
+    setTimeout(() => t.remove(), 3400);
+  }
+}
+function confetti(n = 28) {
+  const fx = $('fx'), cols = ['#fbbf24', '#f472b6', '#38bdf8', '#86efac', '#c4b5fd', '#fb7185'];
+  for (let i = 0; i < n; i++) {
+    const r = el('rect', { x: Math.random() * 1040, y: 80 + Math.random() * 300, width: 14 + Math.random() * 10, height: 22, fill: cols[i % cols.length], class: 'confetti t' }, fx);
+    r.style.animationDelay = (Math.random() * .8) + 's'; r.style.animationDuration = (2 + Math.random() * 1.4) + 's';
+    setTimeout(() => r.remove(), 4200);
+  }
+}
+function reactFx(s) {
+  const e = s.emo, ev = s.event;
+  if (ev === 'Gift') { confetti(36); burst(['🎁', '✨', '💎', '🌹'], 8); S.disco = 2.6; }
+  if (ev === 'Follow') burst(['❤️', '💖'], 8);
+  if (ev === 'Share') burst(['✨', '📣'], 5);
+  if (e === 'love') burst(['❤️', '💕'], 7);
+  if (e === 'excited' || e === 'happy') burst(['✨', '🎉'], 4);
+  if (e === 'laughing') burst(['😂'], 3);
+  if (s.act === 'dance') burst(['🎵', '🎶'], 5);
+  if (e === 'annoyed') burst(['💢'], 2, 160, -200, 80);
+  if (e === 'surprised') burst(['❗'], 2, 160, -200, 80);
+}
+
+// ───────────────────────── الصوت وتحريك الشفايف ─────────────────────────
+const audio = new Audio(); audio.crossOrigin = 'anonymous';
+let ac = null, analyser = null, buf = null;
+function ensureAnalyser() {
+  if (analyser || PREVIEW) return;
+  try {
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    const ctx = new C();
+    if (ctx.state !== 'running') { ctx.close(); return; }   // مش هنوصل الصوت بسياق واقف عشان ميبقاش أخرس
+    const src = ctx.createMediaElementSource(audio);
+    const an = ctx.createAnalyser(); an.fftSize = 512; src.connect(an); an.connect(ctx.destination);
+    ac = ctx; analyser = an; buf = new Uint8Array(an.fftSize);
+  } catch (e) { analyser = null; }
+}
+function readAmp() {
+  if (!analyser || audio.paused) return null;
+  analyser.getByteTimeDomainData(buf);
+  let sum = 0; for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+  return clamp(Math.sqrt(sum / buf.length) * 4.6, 0, 1);
+}
+
+// ───────────────────────── الكومنت والفقاعة ─────────────────────────
+const commentBox = $('comment'), bubble = $('bubble');
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function showComment(s) {
+  const ev = s.event, u = s.user || '';
+  let html = '', cls = '';
+  const av = `<div class="av">${esc((u[0] || '?').toUpperCase())}</div>`;
+  if (['Chat', 'Guest'].includes(ev) && s.comment) html = `${av}<div><div class="who">@${esc(u)}</div><div class="msg">${esc(s.comment)}</div></div>`;
+  else if (ev === 'Heard') html = `<div class="av">🎙️</div><div><div class="who">${esc(u || 'المضيف')}</div><div class="msg">${esc(s.comment)}</div></div>`, cls = 'event';
+  else if (ev === 'Gift') html = `<div class="av">🎁</div><div><div class="who">@${esc(u)}</div><div class="msg">بعت ${esc(s.comment || 'هدية')}</div></div>`, cls = 'gift';
+  else if (ev === 'Join') html = `${av}<div><div class="who">@${esc(u)}</div><div class="msg">دخل الأوضة</div></div>`, cls = 'event';
+  else if (ev === 'Follow') html = `<div class="av">💜</div><div><div class="who">@${esc(u)}</div><div class="msg">عمل متابعة</div></div>`, cls = 'event';
+  else if (ev === 'Share') html = `<div class="av">📣</div><div><div class="who">@${esc(u)}</div><div class="msg">شارك اللايف</div></div>`, cls = 'event';
+  else if (ev === 'Like') html = `<div class="av">👍</div><div><div class="who">@${esc(u)}</div><div class="msg">${esc(s.comment || 'لايكات')}</div></div>`, cls = 'event';
+  if (!html) return hideComment();
+  commentBox.className = 'show ' + cls; commentBox.innerHTML = html; commentBox.id = 'comment';
+}
+function hideComment() { commentBox.className = ''; }
+
+function renderBubble(s) {
+  const words = s.speech.split(/\s+/).filter(Boolean);
+  const who = s.user && !['control', 'المضيف'].includes(s.user) && !['Idle', 'Sleepy', 'Crowd', 'Manual'].includes(s.event) ? `<span class="who">@${esc(s.user)}</span>` : '';
+  bubble.innerHTML = who + words.map(w => `<span class="w">${esc(w)} </span>`).join('');
+  bubble.className = 'show'; S.wordEls = bubble.querySelectorAll('.w');
+}
+function revealWords(frac) {
+  if (!S.wordEls) return;
+  const n = S.wordEls.length, upto = Math.ceil(clamp(frac, 0, 1) * n * 1.08);
+  for (let i = 0; i < n; i++) S.wordEls[i].classList.toggle('on', i < upto);
+}
+
+// ───────────────────────── استقبال الحالة من السيرفر ─────────────────────────
+let lastSeq = -1;
+function onState(s) {
+  if (s.seq === lastSeq) return; lastSeq = s.seq;
+  const prev = S.srv; S.srv = s;
+  if (s.room_time !== prev.room_time) applyTheme(themeName());
+  if (s.asleep !== S.asleep) { S.asleep = !!s.asleep; if (!s.asleep) { S.startle = S.t; burst(['❗'], 2, 160, -200, 80); } }
+  $('ear').classList.toggle('on', !!s.listening && !S.speaking);
+  const chip = EMO_LABEL[S.asleep ? 'sleepy' : s.emo] || EMO_LABEL.neutral;
+  $('moodchip').textContent = `${chip[0]} ${chip[1]}`;
+
+  if (s.phase === 'speaking' && s.id !== S.speechId) startSpeech(s);
+  else if (s.phase === 'reading') {
+    S.reading = true; setForm(s.form === 'normal' || !s.form ? S.form : s.form); showComment(s);
+  } else if (s.phase === 'idle') {
+    S.reading = false;
+    if (!S.speaking) { hideComment(); bubble.className = ''; if (s.form) setForm(s.form); }
+  }
+  if (s.phase === 'idle' && s.form && !S.speaking) setForm(s.form);
+}
+function startSpeech(s) {
+  clearTimeout(S.timer); audio.pause();
+  S.speaking = true; S.reading = false; S.speechId = s.id; S.speechStart = S.t; S.dur = s.dur || 3; S.finished = false;
+  setForm(s.form || 'normal'); renderBubble(s); showComment(s); reactFx(s);
+  const id = s.id;
+  const timer = () => { S.timer = setTimeout(() => finish(id), (S.dur + .4) * 1000); };
+  if (s.audio && !PREVIEW) {
+    ensureAnalyser();
+    audio.src = s.audio; audio.onended = () => finish(id); audio.onerror = () => finish(id);
+    audio.play().catch(() => { $('sound').style.display = 'block'; timer(); });
+  } else timer();
+}
+function finish(id) {
+  if (S.speechId !== id || S.finished) return;
+  S.finished = true; S.speaking = false; clearTimeout(S.timer);
+  bubble.className = ''; setTimeout(hideComment, 350);
+  if (!PREVIEW) fetch(`/done?id=${id}`).catch(() => {});
+}
+$('sound').onclick = () => { ensureAnalyser(); audio.play().catch(() => {}); $('sound').style.display = 'none'; };
+
+async function poll() {
+  try {
+    const r = await fetch('/state?o=1', { cache: 'no-store' });
+    if (r.ok) onState(await r.json());
+  } catch (e) { /* السيرفر مش متاح دلوقتي */ }
+  setTimeout(poll, 220);
+}
+
+// ───────────────────────── تشغيل ─────────────────────────
+function fit() { $('stage').style.setProperty('--s', ($('stage').clientWidth / 1080) || 1); }
+window.addEventListener('resize', fit);
+
+function loadImg(src) { return new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src; }); }
+async function loadAssets() {
+  const forms = ['normal', 'pizza', 'cat', 'robot', 'balloon', 'teapot'];
+  await Promise.all(forms.map(async f => { const i = await loadImg(`/assets/${f}.png`); if (i) S.imgs[f] = i; }));
+  const room = await loadImg('/assets/room.jpg');
+  if (room) {
+    S.hasRoomImg = true;
+    $('roomImg').appendChild(el('image', { href: '/assets/room.jpg', x: 0, y: 0, width: 1080, height: 1920, preserveAspectRatio: 'xMidYMid slice' }));
+    $('roomArt').setAttribute('display', 'none'); $('deskGroup').setAttribute('display', 'none'); $('mug').setAttribute('display', 'none');
+  }
+}
+function frame(ms) {
+  const t = ms / 1000, dt = Math.min(.05, t - (S.t || t)); S.t = t;
+  if (S.speaking) revealWords(audio.duration && !audio.paused ? audio.currentTime / audio.duration : (t - S.speechStart) / Math.max(S.dur, .5));
+  update(t, dt, false);
+  requestAnimationFrame(frame);
+}
+
+// واجهة للاختبار: بتحط حالة وتحسب فريم واحد فوراً من غير انتظار
+window.__shafata = {
+  snap(o) {
+    o = o || {};
+    S.theme = ''; applyTheme(o.theme || 'day');
+    S.srv = Object.assign({}, S.srv, { emo: o.emo || 'neutral', act: o.act || 'idle', form: o.form || 'normal', listening: !!o.listening });
+    S.asleep = !!o.asleep; S.speaking = !!o.speaking; S.reading = !!o.reading; S.micro = null; S.nextMicro = 1e9; S.blink.next = 1e9;
+    S.look.tx = o.lookX || 0; S.look.ty = o.lookY || 0; S.look.next = 1e9;
+    S.formInit = false; setForm(o.form || 'normal'); S.pop = -9;
+    S.amp = o.amp || 0;
+    if (S.speaking) { S.speechStart = 0; }
+    const stub = analyser; analyser = null; S.t = o.t || 3;
+    S._forceAmp = o.amp || 0;
+    update(S.t, .016, true);
+    analyser = stub;
+    return $('scene').outerHTML;
+  },
+  state: S,
+};
+
+fit(); applyTheme(themeName()); setForm('normal'); tickClock(); setInterval(tickClock, 1000);
+if (!PREVIEW) { loadAssets().then(() => { setForm(S.form); poll(); }); requestAnimationFrame(frame); }
+})();
+</script>
+</body>
+</html>

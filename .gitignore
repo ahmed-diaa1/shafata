@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+data/
+data_*/
+audio/
+*.mp3
+.env
+.venv/
+venv/
+*.tmp
+memory.json
+live_log.json

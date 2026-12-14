@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شفاطة · ودانه 🎙️</title>
+<style>
+  :root { --bg:#0f172a; --card:#1e293b; --bd:#334155; --tx:#e2e8f0; --mut:#94a3b8; --ac:#38bdf8; --gr:#22c55e; --rd:#ef4444; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: "Segoe UI", Tahoma, system-ui, sans-serif; background: var(--bg); color: var(--tx); min-height: 100vh; padding: 18px; display: grid; place-items: start center; }
+  main { width: min(560px, 100%); display: grid; gap: 14px; }
+  h1 { font-size: 1.4rem; } .sub { color: var(--mut); font-size: .85rem; line-height: 1.6; }
+  .card { background: var(--card); border: 1px solid var(--bd); border-radius: 16px; padding: 16px; }
+  #mic { width: 120px; height: 120px; border-radius: 50%; border: 0; font-size: 3rem; cursor: pointer; background: #334155; color: #fff; margin: 6px auto 12px; display: block; transition: .2s; }
+  #mic.on { background: var(--gr); box-shadow: 0 0 0 0 rgba(34,197,94,.6); animation: ring 1.6s infinite; }
+  #mic.talk { background: var(--ac); }
+  @keyframes ring { 70% { box-shadow: 0 0 0 26px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
+  #status { text-align: center; font-weight: 600; min-height: 1.6em; }
+  #live { min-height: 3em; padding: 10px; background: #0f172a; border-radius: 10px; color: var(--mut); font-size: 1.05rem; }
+  #log { max-height: 220px; overflow: auto; font-size: .85rem; display: grid; gap: 6px; }
+  #log div { padding: 6px 10px; background: #0f172a; border-radius: 8px; display: flex; justify-content: space-between; gap: 10px; }
+  .tag { font-size: .7rem; padding: 2px 8px; border-radius: 999px; background: #334155; white-space: nowrap; align-self: center; }
+  .tag.accepted { background: #14532d; } .tag.overheard { background: #713f12; } .tag.echo-gate, .tag.echo-similar { background: #7f1d1d; }
+  label { display: block; font-size: .8rem; color: var(--mut); margin: 8px 0 4px; }
+  select, input[type=text] { width: 100%; background: #0f172a; color: var(--tx); border: 1px solid var(--bd); border-radius: 8px; padding: 9px; font-size: .95rem; }
+  .row { display: flex; gap: 8px; align-items: center; } .row input[type=checkbox] { width: 18px; height: 18px; }
+  button.s { background: var(--ac); color: #0f172a; border: 0; border-radius: 8px; padding: 9px 16px; font-weight: 700; cursor: pointer; }
+  a { color: var(--ac); }
+</style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>🎙️ ودان شفاطة</h1>
+    <p class="sub">افتح الصفحة دي في <b>Chrome أو Edge</b> (مش في OBS)، دوس على المايك واسمح بالميكروفون. كلامك بيوصل لشفاطة وبيرد عليك بصوته. الأفضل تلبس سماعات عشان صوته ميرجعش للمايك.</p>
+  </div>
+
+  <div class="card">
+    <button id="mic" title="تشغيل / إيقاف">🎙️</button>
+    <div id="status">جاهز — دوس على المايك</div>
+    <label style="margin-top:14px">اللي بسمعه دلوقتي</label>
+    <div id="live">…</div>
+  </div>
+
+  <div class="card">
+    <label>إمتى يرد عليك؟</label>
+    <select id="mode">
+      <option value="wake">لما أنادي عليه ("يا شفاطة...") ويكمل معايا بعدها</option>
+      <option value="always">على كل كلامي</option>
+      <option value="off">مبسمعش</option>
+    </select>
+    <label>لغة الكلام</label>
+    <select id="lang">
+      <option value="ar-EG">عربي مصري</option><option value="ar-SA">عربي خليجي/فصحى</option><option value="en-US">English</option>
+    </select>
+    <label class="row"><input type="checkbox" id="guard" checked> <span>منع الصدى (يتجاهل كلامي وهو بيتكلم) — ألغيه لو لابس سماعات</span></label>
+  </div>
+
+  <div class="card">
+    <label>مفيش ميكروفون؟ اكتب اللي كنت هتقوله</label>
+    <div class="row"><input type="text" id="typed" placeholder="يا شفاطة إزيك؟"><button class="s" id="send">ابعت</button></div>
+  </div>
+
+  <div class="card"><label>آخر اللي اتبعت</label><div id="log"></div></div>
+  <p class="sub"><a href="/control">لوحة التحكم</a> · الكلام بيتحول لنص عن طريق خدمة التعرف على الصوت في المتصفح (ممكن تبعته لسيرفرات المتصفح).</p>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, running = false, speaking = false, lastSpeakEnd = 0, restartDelay = 300;
+
+const post = (path, data) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }).then(r => r.json()).catch(() => ({}));
+const status = (t, cls) => { $('status').textContent = t; };
+function addLog(text, result) {
+  const row = document.createElement('div');
+  const msg = document.createElement('span'); msg.textContent = text;
+  const tag = document.createElement('span'); tag.className = 'tag ' + result; tag.textContent = ({
+    accepted: 'وصل لشفاطة', overheard: 'سمعه من بعيد', 'echo-gate': 'صدى', 'echo-similar': 'صدى', blocked: 'محجوب', off: 'مقفول', empty: 'فاضي',
+  })[result] || result;
+  row.append(msg, tag); $('log').prepend(row);
+  while ($('log').children.length > 12) $('log').lastChild.remove();
+}
+async function send(text) {
+  text = text.trim(); if (!text) return;
+  const r = await post('/api/hear', { text });
+  addLog(text, r.result || 'off');
+}
+
+// نعرف إن شفاطة بيتكلم (لتجاهل الصدى من ناحيتنا كمان)
+async function watch() {
+  try {
+    const s = await (await fetch('/state', { cache: 'no-store' })).json();
+    const was = speaking; speaking = s.phase === 'speaking';
+    if (was && !speaking) lastSpeakEnd = Date.now();
+  } catch (e) {}
+  setTimeout(watch, 350);
+}
+const gated = () => $('guard').checked && (speaking || Date.now() - lastSpeakEnd < 1300);
+
+function start() {
+  if (!SR) { status('المتصفح ده مبيدعمش التعرف على الصوت — استخدم Chrome أو Edge'); return; }
+  rec = new SR();
+  rec.lang = $('lang').value; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+  rec.onstart = () => { $('mic').className = 'on'; status('سامعك… اتكلم'); restartDelay = 300; };
+  rec.onspeechstart = () => { if (!gated()) { $('mic').className = 'on talk'; post('/api/listening', { on: true }); } };
+  rec.onspeechend = () => { $('mic').className = 'on'; post('/api/listening', { on: false }); };
+  rec.onresult = e => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i], text = r[0].transcript;
+      if (r.isFinal) { if (gated()) addLog(text, 'echo-gate'); else send(text); $('live').textContent = text; }
+      else interim += text;
+    }
+    if (interim) $('live').textContent = interim + ' …';
+  };
+  rec.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { running = false; status('اتمنع الميكروفون — اسمح بيه من إعدادات المتصفح'); }
+    else if (e.error === 'no-speech' || e.error === 'aborted') { /* عادي */ }
+    else if (e.error === 'network') status('مشكلة نت في خدمة التعرف على الصوت…');
+    else status('خطأ: ' + e.error);
+  };
+  rec.onend = () => {   // كروم بيقفل بعد السكوت، نفتحه تاني
+    $('mic').className = running ? 'on' : '';
+    if (running) { setTimeout(() => { try { rec.start(); } catch (e) {} }, restartDelay); restartDelay = Math.min(restartDelay * 1.5, 4000); }
+    else status('واقف — دوس على المايك');
+  };
+  running = true;
+  try { rec.start(); } catch (e) {}
+}
+function stop() { running = false; try { rec.stop(); } catch (e) {} post('/api/listening', { on: false }); }
+
+$('mic').onclick = () => running ? stop() : start();
+$('send').onclick = () => { send($('typed').value); $('typed').value = ''; };
+$('typed').onkeydown = e => { if (e.key === 'Enter') $('send').click(); };
+$('lang').onchange = () => { if (running) { stop(); setTimeout(start, 400); } };
+$('mode').onchange = () => post('/api/settings', { hear_mode: $('mode').value });
+$('guard').onchange = () => post('/api/settings', { echo_guard: $('guard').checked });
+fetch('/api/settings').then(r => r.json()).then(s => { $('mode').value = s.hear_mode; $('guard').checked = s.echo_guard; });
+watch();
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+TikTokLive>=6.0.0
+edge-tts>=6.1.0
